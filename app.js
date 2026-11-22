@@ -501,8 +501,8 @@ async function dayEnd() {
   let p = null; try { p = await getPos(); } catch (e) { }
   S.day.end = new Date().toISOString(); saveDay();
   await logEvent('KRAJ DANA', p, null, p ? {} : { Napomena: 'lokacija nije dostupna' });
-  const mr = await sendReport(ymd());
-  S.busy = false; S.view = 'danas'; render(); toast('Radni dan je završen.' + (mr ? ' Izveštaj: ' + mr : ' Izveštaj je poslat.'));
+  const mr = getSet('izvestajMejl') ? await sendReport(ymd()) : 'off';
+  S.busy = false; S.view = 'danas'; render(); toast('Radni dan je završen.' + (mr === 'off' ? '' : mr ? ' Izveštaj: ' + mr : ' Izveštaj je poslat.'));
 }
 const sameDay = t => t && new Date(t).toLocaleDateString('sr-RS') === new Date().toLocaleDateString('sr-RS');
 function visitItem() {
@@ -696,7 +696,7 @@ function vVise() {
     ${modOn('ods') && isKom() ? `<button class="btn" style="width:100%;margin-top:10px" data-a="newods">🏖 Prijavi odsustvo</button>${S.X.ods.filter(o => (o.f.Korisnik || '').toLowerCase() === me() && o.f.Do >= ymd()).map(o => `<div class="s" style="margin:6px 2px">${esc(o.f.Vrsta)} ${fmtDate(o.f.Od)}–${fmtDate(o.f.Do)} · ${esc(o.f.Status)}</div>`).join('')}` : ''}
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 20.11.2026 · 2</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 20.11.2026 · 3</p>
   </main>` + tabs('vise');
 }
 function vBeleska() {
@@ -1402,6 +1402,7 @@ const DEF_SET = {
   razlozi: ['nije stigao, nestalo vremena', 'kupac zatvoren ili odsutan', 'promena plana, hitno drugo', 'kupac otkazao ili tražio drugi termin', 'put ili vreme', 'ostalo'],
   vrsteOdsustva: ['godišnji odmor', 'bolovanje', 'slobodan dan', 'službeno drugde', 'ostalo'],
   predlogBroj: 12,
+  izvestajMejl: false, // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
   izdvojeno: [],
   sinhronizacija: { kupci: 60, promet: 60, dokumenta: 30, finansije: 30, stavke: 1440, artikli: 60, zalihe: 30, od: 7, do: 19, nocu: 2 },
   kpi: { posetaDnevno: null, postovanjePlana: null, primarniZadaci: null },
