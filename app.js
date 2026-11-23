@@ -55,17 +55,40 @@ try { S.day = JSON.parse(localStorage.getItem(LS_DAY) || 'null'); S.visit = JSON
 const saveDay = () => { try { localStorage.setItem(LS_DAY, JSON.stringify(S.day)); localStorage.setItem(LS_VISIT, JSON.stringify(S.visit)); } catch (e) { } };
 const dayOn = () => S.day && S.day.date === new Date().toLocaleDateString('sr-RS') && !S.day.end;
 const userName = () => DEMO ? 'proba@ekoline.rs' : (S.account && S.account.username) || '';
+const ROLES = Object.fromEntries(Object.entries(C.roles || {}).map(([k, v]) => [k.toLowerCase(), v]));
+// test režim (samo pravi admin): preskače GPS uz objašnjenja, sve zapise označava kao test, može "gledaj kao" drugu ulogu
+const LS_TEST = 'ak_test_v1';
+S.test = (() => { try { return JSON.parse(localStorage.getItem(LS_TEST) || 'null'); } catch (e) { return null; } })();
+const realRole = () => ROLES[userName().toLowerCase()] || C.defaultRole || 'op';
+const TEST = () => !DEMO && !!(S.test && S.test.on && realRole() === 'admin');
+// čije podatke ekran prikazuje (u "gledaj kao" – te osobe; upis uvek ide pod pravim nalogom, označen kao test)
+const meRead = () => (TEST() && S.test.as) ? (Object.keys(ROLES).find(e => ROLES[e] === S.test.as && e !== 'powerapps@ekolineks.onmicrosoft.com') || me()) : me();
+function saveTest() { try { localStorage.setItem(LS_TEST, JSON.stringify(S.test)); } catch (e) { } }
+const TMARK = '[TEST]';
+const isTestLog = e => String(e.m || '').startsWith(TMARK);
+const LOG = () => TEST() ? S.log : S.log.filter(e => !isTestLog(e));
+const TF = { plan: 'Napomena', zad: 'Title', por: 'Tekst', ods: 'Napomena', konk: 'Napomena', tik: 'Title' };
+const isTestX = (k, f) => !!TF[k] && String((f || {})[TF[k]] || '').startsWith(TMARK);
+const isTestItem = it => /^NOVO-TEST/.test(String(it && it.f && it.f.Title || ''));
+let _thT = 0;
+function testHint(txt) {
+  if (!TEST()) return;
+  let el = document.getElementById('thint');
+  if (!el) { el = document.createElement('div'); el.id = 'thint'; el.className = 'thint'; el.addEventListener('click', () => el.remove()); document.body.appendChild(el); }
+  el.innerHTML = `<b>🧪 Na terenu:</b> ${esc(txt)}<div class="s">Ti si u test režimu, pa se ovo preskače. Dodirni za zatvaranje.</div>`;
+  clearTimeout(_thT); _thT = setTimeout(() => { const e = document.getElementById('thint'); if (e) e.remove(); }, 12000);
+}
 const hhmm = t => new Date(t).toLocaleTimeString('sr-RS', { hour: '2-digit', minute: '2-digit' });
 
 /* ---------- lokacija ---------- */
-function getPos() {
+function getPos(ms) {
   if (DEMO) return Promise.resolve({ lat: 43.5800 + Math.random() * 0.0004, lon: 21.3300 + Math.random() * 0.0004, acc: 12 });
   return new Promise((res, rej) => {
     if (!navigator.geolocation) return rej(new Error('Telefon ne daje lokaciju.'));
     navigator.geolocation.getCurrentPosition(
       p => res({ lat: p.coords.latitude, lon: p.coords.longitude, acc: Math.round(p.coords.accuracy) }),
       e => rej(new Error(e.code === 1 ? 'Dozvoli aplikaciji pristup lokaciji (podešavanja pretraživača).' : 'Lokacija nije dostupna. Izađi napolje ili uključi GPS i pokušaj ponovo.')),
-      { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 });
+      { enableHighAccuracy: true, timeout: ms || 25000, maximumAge: 0 });
   });
 }
 const parseLoc = s => { const m = String(s || '').match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)(?:\s*\(±(\d+))?/); return m ? { lat: +m[1], lon: +m[2], acc: m[3] ? +m[3] : MAPACC } : null; };
@@ -87,6 +110,8 @@ function getPrecise(onTick) {
 }
 // provera mesta pre prvog mapiranja: telefon mora biti blizu mesta kupca (OpenStreetMap, keš u telefonu)
 const TOWNKM = C.townRadiusKm || 15;
+// brza lokacija za kraj posete, belešku i kraj dana: najviše 8 s, bez lokacije se nastavlja; u test režimu se preskače uz objašnjenje
+async function gpsQuick(hint) { if (TEST()) { testHint(hint); return null; } try { return await getPos(8000); } catch (e) { return null; } }
 async function townPos(name) {
   const key = String(name || '').trim().toUpperCase(); if (!key) return null;
   let cache = {}; try { cache = JSON.parse(localStorage.getItem('ak_towns_v1') || '{}'); } catch (e) { }
@@ -107,6 +132,7 @@ async function logEvent(type, pos, it, extra = {}) {
   if (pos) { f.Lat = pos.lat; f.Lon = pos.lon; f.Tacnost = pos.acc; }
   if (it) { f.KupacSifra = String(it.f.Title || ''); f.KupacNaziv = String(it.f.field_1 || ''); f.KupacId = String(it.id); }
   Object.assign(f, extra);
+  if (TEST()) f.Napomena = TMARK + ' ' + (f.Napomena || '') + (S.test.as ? ` (kao ${S.test.as})` : '');
   S.log.push({ t: f.Title, v: f.Vreme, s: f.KupacSifra || '', n: f.KupacNaziv || '', k: f.Korisnik, u: f.Udaljenost, m: f.Napomena || '' }); saveLog(); buildLogIndex();
   await queue({ type: 'log', fields: f });
 }
@@ -154,7 +180,7 @@ try { const pv = JSON.parse(localStorage.getItem(LS_PRAVAC) || 'null'); S.pravac
 function saveLog() { try { localStorage.setItem(LS_LOG, JSON.stringify(S.log.slice(-5000))); } catch (e) { } }
 function buildLogIndex() {
   S.lastV = {};
-  S.log.forEach(e => { if (e.s && /POSETE/.test(e.t)) { const t = Date.parse(e.v) || 0; if (t > (S.lastV[e.s] || 0)) S.lastV[e.s] = t; } });
+  LOG().forEach(e => { if (e.s && /POSETE/.test(e.t)) { const t = Date.parse(e.v) || 0; if (t > (S.lastV[e.s] || 0)) S.lastV[e.s] = t; } });
 }
 buildLogIndex();
 /* ---------- filteri ekrana Danas ---------- */
@@ -351,7 +377,14 @@ async function fetchAll() {
 }
 
 /* ---------- red izmena (rad bez mreže) ---------- */
-async function queue(op) { await DB.add(op); await countPending(); flush(); }
+async function queue(op) {
+  if (TEST()) {
+    const it = op.itemId ? S.items.find(x => String(x.id) === String(op.itemId)) : null;
+    const create = op.type === 'create' && /^NOVO-TEST/.test(String((op.fields || {}).Title || ''));
+    if ((op.type === 'patch' && !isTestItem(it)) || (op.type === 'create' && !create) || op.type === 'photo') { console.info('test režim – ne šalje se', op.type); return; }
+  }
+  await DB.add(op); await countPending(); flush();
+}
 async function countPending() { S.pending = (await DB.all()).length; paintSync(); }
 async function flush() {
   if (DEMO || S.syncing || !navigator.onLine) return;
@@ -402,10 +435,22 @@ addEventListener('offline', () => { S.online = false; paintSync(); });
 const HOME = () => isKom() ? 'danas' : 'aktivnost';
 const navState = v => ({ v, cur: S.cur ? S.cur.id : null, tik: S.tikId || null, thr: S.thr === undefined ? null : S.thr, ktab: S.ktab || null, teren: S.teren === undefined ? null : S.teren });
 function go(view, push = true) { S.view = view; if (push) history.pushState(navState(view), ''); render(); scrollTo(0, 0); }
+const backFrom = v => { if (S.view === v) history.back(); else render(); };
+function formDirty() {
+  if (S.view === 'novi') return ['n_naziv', 'n_adresa', 'n_mesto', 'n_tel', 'n_kontakt'].some(id => { const x = document.getElementById(id); return x && x.value.trim(); });
+  if (S.view === 'beleska' && S.nk) return !!(String(S.nk.nk_text || '').trim() || S.nk.nk_naziv || S.nk.nk_adresa || S.nk.nk_tel || S.nk.photos.length);
+  return false;
+}
 function navHome() { history.replaceState({ ...navState(HOME()), base: 1 }, ''); history.pushState(navState(HOME()), ''); }
 addEventListener('popstate', e => {
   if (S.skipPop) { S.skipPop = false; const c = S.afterPop; S.afterPop = null; if (c) c(); return; }
   const md = [...document.querySelectorAll('.modal')].pop(); if (md && md._close) { md._close(); return; }
+  if (!S.leaveOk && formDirty()) {
+    history.pushState(navState(S.view), '');
+    askSure('Izlaziš bez čuvanja', '<p>Uneti podaci nisu sačuvani i biće izgubljeni.</p><p>Da li ipak izlaziš?</p>', 'Da, izađi').then(y => { if (y) { S.leaveOk = true; if (S.view === 'beleska') S.nk = null; history.back(); } });
+    return;
+  }
+  S.leaveOk = false;
   // audit: Nazad = prethodni korak (unos ostaje sačuvan)
   if (S.view === 'audit' && S.step > 0) { S.step--; history.pushState(navState('audit'), ''); render(); scrollTo(0, 0); return; }
   const st = e.state || {};
@@ -428,7 +473,9 @@ addEventListener('popstate', e => {
 
 /* ---------- prikazi ---------- */
 function bar(title, back) {
-  return `<header class="bar">${back ? `<button class="icon" data-a="back" aria-label="Nazad">←</button>` : ''}<h1>${esc(title)}</h1><span id="sync" class="sync"></span>${!back ? `<button class="icon" data-a="refresh" aria-label="Osveži">⟳</button>` : ''}</header>`;
+  const tb = TEST() ? `<div class="testbar" data-a="testpanel">🧪 TEST REŽIM${S.test.as ? ' · gledaš kao ' + esc(ROLE_N[S.test.as] || S.test.as) : ''} · podaci se označavaju kao test ›</div>` : '';
+  const vb = S.visit && !['audit', 'krajposete', 'danas', 'tereni', 'kupci'].includes(S.view) && !(S.view === 'kartica' && S.cur && S.cur.id === S.visit.id) ? `<div class="visitbar" data-a="govisit">🟢 Poseta u toku: <b>${esc(S.visit.n)}</b> · ${Math.max(1, Math.round((Date.now() - Date.parse(S.visit.start)) / 60000))} min ›</div>` : '';
+  return tb + `<header class="bar">${back ? `<button class="icon" data-a="back" aria-label="Nazad">←</button>` : ''}<h1>${esc(title)}</h1><span id="sync" class="sync"></span>${!back ? `<button class="icon" data-a="refresh" aria-label="Osveži">⟳</button>` : ''}</header>` + vb;
 }
 function saveDraft() { if (S.visit && S.d && S.view === 'audit' && S.cur && S.cur.id === S.visit.id) { S.visit.draft = { d: S.d, step: S.step }; saveDay(); } }
 function render() {
@@ -447,7 +494,8 @@ function vLogin() {
 }
 function vDan() {
   const ended = S.day && S.day.date === new Date().toLocaleDateString('sr-RS') && S.day.end;
-  return `<div class="login"><h1>${ended ? 'Radni dan je završen' : 'Dobar dan'}</h1>
+  const tb = TEST() ? `<div class="testbar" data-a="testas" data-v="">🧪 TEST REŽIM · gledaš kao ${esc(ROLE_N[role()] || role())} · dodirni za povratak na admin</div>` : '';
+  return tb + `<div class="login"><h1>${ended ? 'Radni dan je završen' : 'Dobar dan'}</h1>
     <p class="s">${ended ? `Počeo u ${hhmm(S.day.start)}, završio u ${hhmm(S.day.end)}. Ako nastavljaš rad, počni ponovo.` : 'Pre rada na terenu počni radni dan. Beleže se vreme i lokacija.'}</p>
     <p class="s" style="margin-bottom:24px">${esc(userName())}</p>
     <button class="btn pri" data-a="daystart" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Tražim lokaciju…' : (ended ? 'Počni ponovo' : 'Počni radni dan')}</button>
@@ -487,7 +535,7 @@ async function dayStart() {
   await autoCloseOldVisit();
   S.busy = true; render();
   try {
-    const p = await getPos();
+    const p = TEST() ? (testHint('Početak dana: beleže se vreme i lokacija. Bez lokacije dan ne počinje.'), null) : await getPos();
     S.day = { date: new Date().toLocaleDateString('sr-RS'), start: new Date().toISOString(), visits: [] };
     saveDay(); await logEvent('POČETAK DANA', p, null);
     S.busy = false; S.view = 'danas'; render(); toast('Radni dan je počeo u ' + hhmm(S.day.start) + '.');
@@ -498,7 +546,7 @@ async function dayEnd() {
   const chk = krajPlanCheck(); if (chk) { document.getElementById('err').textContent = chk; return; }
   S.busy = true; render();
   await krajPlanApply();
-  let p = null; try { p = await getPos(); } catch (e) { }
+  const p = await gpsQuick('Kraj dana: beleže se vreme i lokacija završetka.');
   S.day.end = new Date().toISOString(); saveDay();
   await logEvent('KRAJ DANA', p, null, p ? {} : { Napomena: 'lokacija nije dostupna' });
   const mr = getSet('izvestajMejl') ? await sendReport(ymd()) : 'off';
@@ -535,6 +583,10 @@ async function mapHere(it, title) {
 async function visitStart() {
   const it = S.cur;
   if (S.visit) { toast('Već je u toku poseta kod: ' + S.visit.n); return; }
+  if (TEST()) {
+    testHint(parseLoc(it.f.Lokacija) ? 'Poseta može da počne samo unutar 50 m od zabeležene lokacije objekta, uz preciznost GPS-a bar ±100 m. Ako je Petar dalje, aplikacija nudi ispravku lokacije.' : 'Prva poseta: Petar mora da stoji ispred ulaza, napolju. Aplikacija proverava da je u mestu kupca, čeka preciznost ±10 m (do 45 s) i traži potvrdu da zabeleži lokaciju objekta.');
+    beginVisit(it); await logEvent('POČETAK POSETE', null, it, { Napomena: 'bez lokacije' }); render(); toast('Poseta je počela.'); return;
+  }
   S.busy = true; render();
   try {
     let home = parseLoc(it.f.Lokacija), d = null, p, mapped = false;
@@ -562,6 +614,7 @@ async function visitStart() {
 // ispravka pogrešne lokacije: komercijalista sam, uz trag u dnevniku
 async function remap() {
   const it = S.cur; if (S.visit) return;
+  if (TEST()) { testHint('Ispravka lokacije: Petar stoji ispred objekta, aplikacija čeka preciznost ±10 m i zamenjuje tačku; u dnevnik ide stara i nova tačka.'); return; }
   const old = parseLoc(it.f.Lokacija);
   if (!await askSure('Ispravka lokacije', `<p>Zabeležena lokacija objekta <b>${esc(it.f.field_1 || it.f.Title)}</b> biće zamenjena novom, na mestu gde stojiš.</p><p>Ispravka se beleži u dnevnik rada, sa starom i novom tačkom.</p>`, 'Da, ispravi')) return;
   S.busy = true; render();
@@ -578,7 +631,7 @@ async function remap() {
 }
 const VISH = ['obavljen razgovor', 'urađen audit', 'primljena porudžbina', 'kupac nije bio tu', 'objekat zatvoren', 'ostalo'];
 function vKrajPosete() {
-  const it = S.items.find(x => x.id === S.visit.id) || S.cur, k = S.vk || (S.vk = { i: S.visit.audit ? 'urađen audit' : '', b: '' });
+  const it = S.items.find(x => x.id === S.visit.id) || S.cur, k = (S.vk && S.vk.id === S.visit.id) ? S.vk : (S.vk = { id: S.visit.id, i: S.visit.audit ? 'urađen audit' : '', b: '' });
   return bar('Kraj posete', true) + `<main class="main">
     <div class="t">${esc(S.visit.n)}</div><div class="s">Poseta od ${hhmm(S.visit.start)} · ${Math.max(1, Math.round((Date.now() - Date.parse(S.visit.start)) / 60000))} min${S.visit.audit ? ' · audit urađen' : S.visit.draft ? ' · audit nije završen – nedovršeni podaci se ne čuvaju' : ' · bez audita'}</div>
     <div class="t" style="margin:16px 2px 8px">Ishod posete</div>
@@ -586,14 +639,15 @@ function vKrajPosete() {
     <div class="fld" style="margin-top:14px"><label>Beleška o poseti</label><textarea id="vkb" placeholder="Šta je dogovoreno, šta treba uraditi…">${esc(k.b)}</textarea></div>
     ${modOn('tik') ? `<div class="fld"><label>Promena podataka za BizniSoft (nije obavezno)</label><textarea id="vkt" rows="2" placeholder="npr. promenio PIB, novi kontakt, nova adresa… – ide operateru kao tiket">${esc(k.t || '')}</textarea></div>` : ''}
     <div class="err" id="err"></div>
-  </main><div class="foot"><div class="in"><button class="btn pri" data-a="endvisitsave" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Tražim lokaciju…' : 'Završi posetu'}</button></div></div>`;
+  </main><div class="foot"><div class="in"><button class="btn pri" data-a="endvisitsave" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Tražim lokaciju (najviše 8 s)…' : 'Završi posetu'}</button></div></div>`;
 }
 async function visitEnd() {
+  const V0 = S.view;
   const k = S.vk || {}; k.b = (document.getElementById('vkb') || {}).value || k.b || ''; k.t = (document.getElementById('vkt') || {}).value || k.t || '';
   if (!k.i) { document.getElementById('err').textContent = 'Izaberi ishod posete.'; return; }
   const it = visitItem();
   S.busy = true; render();
-  let p = null; try { p = await getPos(); } catch (e) { }
+  const p = await gpsQuick('Kraj posete: beleži se lokacija (najviše 8 s). Ako je Petar dalje od 300 m od objekta, aplikacija pita da li je poseta završena ranije i traži stvarno vreme.');
   // daleko od objekta: poseta je verovatno završena ranije – pitaj za stvarno vreme
   let endAt = null; const hm = it && parseLoc(it.f.Lokacija);
   if (p && hm && dist(p, hm) > Math.max(300, 3 * (C.visitRadius || 50))) {
@@ -621,7 +675,7 @@ async function visitEnd() {
   if (it && it.f.Obici) { it.f.Obici = false; saveItems(); await queue({ type: 'patch', itemId: it.id, fields: { Obici: false } }); }
   const v = (S.day.visits || []).slice().reverse().find(x => x.id === S.visit.id && !x.e); if (v) { v.e = endAt || new Date().toISOString(); v.i = k.i; }
   S.visit = null; S.vk = null; S.busy = false; saveDay();
-  toast('Poseta je završena.'); history.back();
+  toast('Poseta je završena.'); backFrom(V0);
 }
 function tabs(on) {
   const n = unreadCount(), P = modOn('por') ? [['poruke', '💬', 'Poruke', n]] : [], TK = modOn('tik') ? [['tiketi', '🎫', 'Tiketi', tikNew()]] : [];
@@ -695,9 +749,36 @@ function vVise() {
     ${isKom() && modOn('tik') ? `<button class="btn" style="width:100%;margin-top:10px" data-a="mojitik">🎫 Moji tiketi za BizniSoft · ${S.X.tik.filter(t => (t.f.Autor || '').toLowerCase() === me() && t.f.Status !== 'resen').length} otvorenih</button>` : ''}
     ${modOn('ods') && isKom() ? `<button class="btn" style="width:100%;margin-top:10px" data-a="newods">🏖 Prijavi odsustvo</button>${S.X.ods.filter(o => (o.f.Korisnik || '').toLowerCase() === me() && o.f.Do >= ymd()).map(o => `<div class="s" style="margin:6px 2px">${esc(o.f.Vrsta)} ${fmtDate(o.f.Od)}–${fmtDate(o.f.Do)} · ${esc(o.f.Status)}</div>`).join('')}` : ''}
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
+    ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 20.11.2026 · 3</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 23.11.2026 · 1</p>
   </main>` + tabs('vise');
+}
+function testPanel() {
+  const on = TEST(), as = (S.test && S.test.as) || '';
+  return `<div class="card" style="margin-top:12px"><div class="t">🧪 Test režim</div>
+    <p class="s">Za probu na računaru: GPS i provere sa terena se preskaču (aplikacija kaže šta bi Petar morao), sve što uneseš označava se kao test, pravi kupci se ne menjaju i ne šalju se obaveštenja.</p>
+    <button class="btn ${on ? 'pri' : ''}" style="width:100%" data-a="testtog">${on ? 'Uključen · isključi' : 'Uključi test režim'}</button>
+    ${on ? `<div class="s" style="margin:12px 2px 6px">Gledaj kao</div><div class="chips">${[['', 'Admin'], ['kom', 'Petar'], ['op', 'Call centar'], ['mag', 'Magacin']].map(([r, n]) => `<button class="opt ${as === r ? 'on' : ''}" data-a="testas" data-v="${r}">${n}</button>`).join('')}</div>
+    <button class="btn" style="width:100%;margin-top:12px" data-a="testclr">🗑 Obriši test podatke</button>` : ''}
+  </div>`;
+}
+async function testClear() {
+  if (!await askSure('Obriši test podatke', '<p>Brišu se svi zapisi označeni kao test: dnevnik, planovi, zadaci, poruke, tiketi i test kupci (NOVO-TEST). Pravi podaci ostaju.</p>', 'Obriši')) return;
+  S.busy = true; S.busyMsg = 'Brišem test podatke…'; render(); let n = 0;
+  try {
+    await resolveList(); await resolveX();
+    const del = async (list, id) => { await g('/sites/' + S.site + '/lists/' + list + '/items/' + id, { method: 'DELETE' }); n++; };
+    if (S.logList) { let url = '/sites/' + S.site + '/lists/' + S.logList + '/items?$expand=fields($select=Napomena)&$top=999'; const ids = []; while (url) { const j = await g(url); j.value.forEach(x => { if (String(x.fields.Napomena || '').startsWith(TMARK)) ids.push(x.id); }); url = j['@odata.nextLink']; } for (const id of ids) await del(S.logList, id); }
+    for (const k of Object.keys(TF)) { if (!S.XL[k]) continue; for (const it of S.X[k].filter(x => isTestX(k, x.f) && !String(x.id).startsWith('tmp'))) await del(S.XL[k], it.id); S.X[k] = S.X[k].filter(x => !isTestX(k, x.f)); }
+    for (const it of S.items.filter(x => isTestItem(x) && !String(x.id).startsWith('tmp'))) await del(S.list, it.id);
+    S.items = S.items.filter(x => !isTestItem(x)); saveItems(); saveX();
+    S.log = S.log.filter(e => !isTestLog(e)); saveLog(); buildLogIndex();
+    for (const o of await DB.all()) if ((o.type === 'log' && String((o.fields || {}).Napomena || '').startsWith(TMARK)) || (o.type === 'x' && TF[o.k] && String((o.fields || {})[TF[o.k]] || '').startsWith(TMARK)) || (o.type === 'create' && /^NOVO-TEST/.test(String((o.fields || {}).Title || '')))) await DB.del(o.id);
+    S.day = null; S.visit = null; saveDay();
+    toast('Obrisano test zapisa: ' + n + '.');
+  } catch (e) { toast('Greška pri brisanju: ' + e.message); }
+  S.busy = false; S.busyMsg = ''; await refresh(true);
 }
 function vBeleska() {
   const nw = S.noteNew, it = nw ? null : S.cur, k = S.nk;
@@ -724,11 +805,11 @@ async function saveNote() {
   if (nw && !k.nk_naziv && !text && !k.photos.length) { er.textContent = 'Upiši naziv, napomenu ili dodaj sliku.'; return; }
   if (!nw && !text && !k.photos.length && k.obici === !!S.cur.f.Obici) { er.textContent = 'Upiši napomenu ili dodaj sliku.'; return; }
   S.busy = true; render();
-  let p = null; try { p = await getPos(); } catch (e) { }
+  const p = await gpsQuick('Brza beleška: beleži se lokacija gde je Petar; za nov objekat ona postaje lokacija objekta.');
   const now = new Date(), stamp = now.toLocaleString('sr-RS'), line = `[${stamp} · beleška] ${text}`.trim();
   let it;
   if (nw) {
-    const code = 'NOVO-' + now.toISOString().slice(2, 16).replace(/\D/g, '');
+    const code = (TEST() ? 'NOVO-TEST-' : 'NOVO-') + now.toISOString().slice(2, 16).replace(/\D/g, '');
     const fields = { Title: code, field_1: k.nk_naziv || 'Nepoznat objekat', field_3: k.nk_adresa || '', field_4: k.nk_mesto || '', field_5: k.nk_tel || '', StatusNovi: 'potencijalni', Obici: !!k.obici, Beleske: line };
     const loc = k.photoLoc || (p && p.acc <= MAXACC ? p : null);
     if (loc) fields.Lokacija = fmtLoc(loc);
@@ -754,7 +835,7 @@ async function saveNote() {
   toast('Beleška je sačuvana.');
 }
 function visitHistory(it) {
-  const code = String(it.f.Title), ev = S.log.filter(e => e.s === code).sort((a, b) => String(a.v).localeCompare(String(b.v)));
+  const code = String(it.f.Title), ev = LOG().filter(e => e.s === code).sort((a, b) => String(a.v).localeCompare(String(b.v)));
   const out = []; const open = {};
   ev.forEach(e => {
     if (e.t === 'POČETAK POSETE') { const r = { kind: 'visit', s: e.v, k: e.k, m: e.m && /BEZ GPS/.test(e.m) ? 'bez GPS-a' : '' }; out.push(r); open[e.k] = r; }
@@ -958,6 +1039,7 @@ function vAudit() {
   </main><div class="foot"><div class="in"><button class="btn" data-a="prev">${S.step ? 'Nazad' : 'Odustani'}</button><button class="btn pri" style="flex:2" data-a="next">${last ? 'Završi i sačuvaj' : 'Dalje'}</button></div></div>`;
 }
 async function finishAudit() {
+  const V0 = S.view;
   const d = S.d;
   if (!d.AuditIshod) { document.getElementById('err').textContent = 'Izaberi ishod obilaska.'; return; }
   const f = S.cur.f, stamp = new Date().toLocaleString('sr-RS');
@@ -974,9 +1056,17 @@ async function finishAudit() {
   fields.Beleske = f.Beleske ? note + '\n' + f.Beleske : note;
   fields.DatumObilaska = today() + 'T12:00:00Z';
   fields.Obradjeno = d.AuditIshod !== 'vratiti se';
+  const tst = TEST() && !isTestItem(S.cur);
+  if (tst) {
+    const lab = { StatusNovi: 'Status', AuditSegment: 'Segment', AuditTeren: 'Teren', AuditNacinRazvoza: 'Način razvoza', AuditNacinPozivanja: 'Način pozivanja', AuditNacinPlacanja: 'Način plaćanja', Velicina: 'Veličina', Potencijal: 'Potencijal', AuditPlanObilaska: 'Plan obilaska', AuditIshod: 'Ishod', NarucujeIme: 'Naručuje', NarucujeTel: 'Tel. naručuje', OdlucujeIme: 'Odlučuje', OdlucujeTel: 'Tel. odlučuje', PlacaIme: 'Plaća', PlacaTel: 'Tel. plaća', RadnoVreme: 'Radno vreme', NabavljaOd: 'Nabavlja od', Lokacija: 'Lokacija', AuditRazvoz: 'Razvoz', AuditPozivanje: 'Pozivanje', DrziAsortiman: 'Drži', NeDrzi: 'Ne drži', AuditMonitoring: 'Praćenje' };
+    const sv = x => Array.isArray(x) ? x.map(cv).join(', ') : x === true ? 'da' : x === false ? 'ne' : x && typeof x === 'object' ? String(cv(x) || '') : String(x || '');
+    const rows = Object.keys(lab).filter(k => k in fields && (k === 'AuditMonitoring' ? !!fields[k] !== !!f[k] : sv(fields[k]) !== sv(f[k]))).map(k => `<li><b>${lab[k]}:</b> ${esc(sv(f[k]) || '—')} → <b>${esc(sv(fields[k]) || '—')}</b></li>`).join('');
+    await askSure('🧪 Test: audit se ne upisuje', `<p>Na terenu bi se u ličnu kartu kupca upisalo:</p><ul>${rows || '<li>nema izmena polja</li>'}</ul><p>uz belešku, datum obilaska i slike (${S.photos.length}). Tiketi za razlike prema BizniSoft-u se prave i označeni su kao test.</p>`, 'U redu');
+  } else {
   // lokalno odmah
   Object.keys(fields).forEach(k => { if (!k.includes('@')) f[k] = fields[k]; });
   saveItems();
+  }
   await queue({ type: 'patch', itemId: S.cur.id, fields });
   for (const p of S.photos) await queue({ type: 'photo', name: p.name, blob: p.blob });
   S.photos.forEach(p => URL.revokeObjectURL(p.url)); S.photos = [];
@@ -986,7 +1076,7 @@ async function finishAudit() {
   try { tikFromAudit(S.cur, d); } catch (e) { console.warn('tiket', e); }
   await logEvent('AUDIT', null, S.cur, { Napomena: d.AuditIshod });
   toast((navigator.onLine || DEMO ? 'Audit je sačuvan.' : 'Audit je sačuvan u telefonu, šalje se kad bude mreže.') + ' Poseta i dalje traje.');
-  S.step = 0; history.back();
+  S.step = 0; backFrom(V0);
 }
 
 /* ---------- nov kupac ---------- */
@@ -1000,11 +1090,12 @@ function vNovi() {
 async function saveNovi(skipGps) {
   const v = id => document.getElementById(id).value.trim();
   if (!v('n_naziv')) { document.getElementById('err').textContent = 'Upiši naziv radnje.'; return; }
-  const now = new Date(), code = 'NOVO-' + now.toISOString().slice(2, 16).replace(/\D/g, '');
+  const now = new Date(), code = (TEST() ? 'NOVO-TEST-' : 'NOVO-') + now.toISOString().slice(2, 16).replace(/\D/g, '');
   const fields = { Title: code, field_1: v('n_naziv'), field_3: v('n_adresa'), field_4: v('n_mesto'), field_5: v('n_tel'), field_7: v('n_kontakt'), StatusNovi: 'potencijalni' };
   if (S.visit) { document.getElementById('err').textContent = 'Prvo završi posetu kod: ' + S.visit.n; return; }
   const btn = document.querySelector('[data-a=novisave]'), er = document.getElementById('err'); let p = null;
-  if (!skipGps) {
+  if (!skipGps && TEST()) testHint('Nov kupac: Petar stoji ispred ulaza, aplikacija čeka preciznost ±10 m i traži potvrdu lokacije novog objekta.');
+  if (!skipGps && !TEST()) {
   btn.disabled = true; btn.textContent = 'Stani ispred ulaza, napolju · tražim signal…'; er.textContent = '';
   try { p = await getPrecise(a => { btn.textContent = `Stani ispred ulaza, napolju · ±${a} m${a <= MAPACC ? ' ✓' : '…'}`; }); }
   catch (e) { btn.disabled = false; btn.textContent = 'Upiši i pokreni audit'; gpsFail(e.message, 'novi'); return; }
@@ -1030,6 +1121,10 @@ document.addEventListener('click', async e => {
     case 'back': history.back(); break;
     case 'login': S.pca.loginRedirect({ scopes: SCOPES }); break;
     case 'refresh': await refresh(true); break;
+    case 'testpanel': go('vise'); break;
+    case 'testtog': S.test = { on: !TEST(), as: '' }; saveTest(); S.view = HOME(); navHome(); render(); toast(TEST() ? 'Test režim je uključen.' : 'Test režim je isključen.'); break;
+    case 'testas': S.test.as = v || ''; saveTest(); S.cur = null; S.view = HOME(); navHome(); render(); toast('Gledaš kao: ' + (ROLE_N[v] || 'Admin')); break;
+    case 'testclr': await testClear(); break;
     case 'teren': S.teren = v; S.q = ''; S.filter = 'open'; go('kupci'); break;
     case 'filter': S.filter = v; rerender(); break;
     case 'sort': S.sort = v; rerender(); break;
@@ -1120,8 +1215,8 @@ document.addEventListener('click', async e => {
     case 'dayend': await dayEnd(); break;
     case 'kraj': go('kraj'); break;
     case 'visit': await visitStart(); break;
-    case 'govisit': { const it = visitItem(); if (it) { S.cur = it; S.from = S.view; S.ktab = 'pregled'; go('kartica'); } else { S.vk = null; go('krajposete'); } break; }
-    case 'endvisit': S.vk = null; go('krajposete'); break;
+    case 'govisit': { const it = visitItem(); if (it) { S.cur = it; S.from = S.view; S.ktab = 'pregled'; go('kartica'); } else { go('krajposete'); } break; }
+    case 'endvisit': if (S.vk && S.vk.id !== S.visit.id) S.vk = null; go('krajposete'); break;
     case 'nogps': await noGps(v); break;
     case 'remap': await remap(); break;
     case 'startnew': startAudit(true); break;
@@ -1132,6 +1227,7 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('input', e => {
+  if ((e.target.id === 'vkb' || e.target.id === 'vkt') && S.vk) { S.vk[e.target.id === 'vkb' ? 'b' : 't'] = e.target.value; return; }
   const k = e.target.dataset.i; if (!k) return;
   if (k === 'pq') { S.pq = e.target.value; const y = scrollY; render(); const i = document.querySelector('[data-i=pq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } scrollTo(0, y); return; }
   if (k === 'msgtxt') { S.msgTxt = e.target.value; return; }
@@ -1180,9 +1276,8 @@ function shrink(file) {
 
 /* ---------- učitavanje ---------- */
 /* ================= PLANIRANJE, ZADACI, PORUKE, KONKURENCIJA, ODSUSTVA, NADZOR, ADMIN ================= */
-const ROLES = Object.fromEntries(Object.entries(C.roles || {}).map(([k, v]) => [k.toLowerCase(), v]));
 const NAMES = Object.fromEntries(Object.entries(C.names || {}).map(([k, v]) => [k.toLowerCase(), v]));
-const role = () => DEMO ? (new URLSearchParams(location.search).get('role') || 'kom') : (ROLES[userName().toLowerCase()] || C.defaultRole || 'op');
+const role = () => DEMO ? (new URLSearchParams(location.search).get('role') || 'kom') : (TEST() && S.test.as) ? S.test.as : realRole();
 const me = () => userName().toLowerCase();
 const isKom = () => role() === 'kom';
 const isAdmin = () => role() === 'admin';
@@ -1325,12 +1420,14 @@ async function fetchAllX(keys) {
   saveX();
 }
 function xAdd(k, fields) {
+  if (TEST() && TF[k]) fields = { ...fields, [TF[k]]: TMARK + ' ' + (fields[TF[k]] || '') };
   const it = { id: 'tmp' + Date.now() + Math.random().toString(36).slice(2, 6), f: { ...fields, Created: new Date().toISOString() } };
   S.X[k].push(it); saveX();
   queue({ type: 'x', k, act: 'create', tmp: it.id, fields });
   return it;
 }
 function xSet(k, it, fields) {
+  if (TEST() && TF[k] && !isTestX(k, it.f)) { if (Date.now() - (S._xw || 0) > 4000) { S._xw = Date.now(); toast('Test režim: pravi podaci se ne menjaju.'); } return; }
   Object.assign(it.f, fields); saveX();
   queue({ type: 'x', k, act: 'patch', itemId: it.id, fields });
 }
@@ -1362,7 +1459,7 @@ function recipientsOf(za) {
   return Object.keys(ROLES).filter(e => ROLES[e] === za && e !== 'powerapps@ekolineks.onmicrosoft.com');
 }
 async function notifyTeams(za, text) {
-  if (DEMO) return;
+  if (DEMO || TEST()) return;
   const to = recipientsOf(za).filter(e => e !== me()); if (!to.length) return;
   let tk;
   try { tk = (await S.pca.acquireTokenSilent({ scopes: ['Chat.Create', 'ChatMessage.Send', 'Mail.Send'], account: S.account })).accessToken; }
@@ -1428,10 +1525,10 @@ function absentOn(s, user) { return S.X.ods.some(o => (o.f.Korisnik || '').toLow
 function nextWorkday(s, user) { let d = addDays(s, 1); for (let i = 0; i < 30; i++) { const w = new Date(d + 'T12:00:00').getDay(); if (w !== 0 && !isHoliday(d) && !absentOn(d, user)) return d; d = addDays(d, 1); } return d; }
 
 /* ---------- plan ---------- */
-const planOfDay = (s, user) => S.X.plan.filter(p => p.f.Datum === s && (p.f.Korisnik || '').toLowerCase() === (user || me()).toLowerCase() && !['izbačen', 'prebačen'].includes(p.f.Status)).sort((a, b) => num(a.f.Redosled) - num(b.f.Redosled));
+const planOfDay = (s, user) => S.X.plan.filter(p => (TEST() || !isTestX('plan', p.f)) && p.f.Datum === s && (p.f.Korisnik || '').toLowerCase() === (user || meRead()).toLowerCase() && !['izbačen', 'prebačen'].includes(p.f.Status)).sort((a, b) => num(a.f.Redosled) - num(b.f.Redosled));
 const itemBySifra = s => S.items.find(x => String(x.f.Title) === String(s));
 function visitedOn(sifra, s, user) {
-  return S.log.some(e => e.s === String(sifra) && /POSETE/.test(e.t) && e.v && ymd(e.v) === s && (!user || (e.k || '').toLowerCase() === user.toLowerCase()));
+  return LOG().some(e => e.s === String(sifra) && /POSETE/.test(e.t) && e.v && ymd(e.v) === s && (!user || (e.k || '').toLowerCase() === user.toLowerCase()));
 }
 function addToPlan(its, s, user) {
   user = (user || me()).toLowerCase();
@@ -1529,9 +1626,9 @@ async function predlogPlana() {
 /* ---------- kraj dana: neobiđeni iz plana ---------- */
 function unvisitedPlan(s) {
   return planOfDay(s).filter(p => {
-    if (p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, me())) return false;
+    if (p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, meRead())) return false;
     const it = itemBySifra(p.f.Title); // centrala: dovoljno je da je obiđena bilo koja njena jedinica
-    return !(it && isHub(it) && pjOf(it).some(j => visitedOn(j.f.Title, s, me())));
+    return !(it && isHub(it) && pjOf(it).some(j => visitedOn(j.f.Title, s, meRead())));
   });
 }
 S.kd = {}; // id plana -> {r: razlog, a: 'next'|'date'|'del', d: datum, t: tekst}
@@ -1565,7 +1662,7 @@ async function krajPlanApply() {
 /* ---------- dnevni izveštaj mejlom ---------- */
 function reportHtml(s, user) {
   user = (user || me()).toLowerCase();
-  const ev = S.log.filter(e => e.v && ymd(e.v) === s && (e.k || '').toLowerCase() === user);
+  const ev = LOG().filter(e => e.v && ymd(e.v) === s && (e.k || '').toLowerCase() === user);
   const st = ev.find(e => e.t === 'POČETAK DANA'), en = ev.filter(e => e.t === 'KRAJ DANA').pop();
   const vis = []; const open = {};
   ev.forEach(e => { if (e.t === 'POČETAK POSETE') { open[e.s] = { n: e.n, s: e.v, m: e.m }; vis.push(open[e.s]); } if (e.t === 'KRAJ POSETE' && open[e.s]) { open[e.s].e = e.v; open[e.s].res = e.m; } });
@@ -1699,7 +1796,7 @@ function msgToTask(id) {
 /* ---------- tiketi za BizniSoft ---------- */
 const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], resen: ['Rešen', 'ok'] };
 const tikRows = t => { try { const x = JSON.parse(t.f.Izmene || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
-const tikNew = () => modOn('tik') ? S.X.tik.filter(t => t.f.Status === 'novo').length : 0;
+const tikNew = () => modOn('tik') ? S.X.tik.filter(t => t.f.Status === 'novo' && (TEST() || !isTestX('tik', t.f))).length : 0;
 const daySet = s => new Set((Array.isArray(s) ? s : String(s || '').split(',')).map(x => norm(x)).filter(Boolean));
 const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 const telN = s => String(s || '').replace(/\D/g, '').slice(-8);
@@ -1726,7 +1823,7 @@ function opPrimary() {
   return order.find(e => !absentOn(d, e)) || order[0];
 }
 function tikNotify(fields) {
-  if (!modOn('tik') || fields.Vrsta === 'provera') return;
+  if (TEST() || !modOn('tik') || fields.Vrsta === 'provera') return;
   const who = opPrimary(); if (!who || who === me()) return;
   const what = fields.Vrsta === 'narudzba' ? '🛒 Nova narudžbina' : fields.Vrsta === 'novi' ? '🆕 Nov kupac za BizniSoft' : '🎫 Izmena podataka za BizniSoft';
   notifyTeams(who, `${what} · ${fields.KupacNaziv || fields.KupacSifra} · ${fields.Title}. Otvori Tiketi u aplikaciji i preuzmi.`).catch(e => console.warn('tik notify', e));
@@ -1762,8 +1859,8 @@ function tikCheck(t) {
 }
 function vTiketi() {
   const fl = S.tikF || 'otvoreni', mine = isKom();
-  let L = S.X.tik.slice().sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
-  if (mine) L = L.filter(t => (t.f.Autor || '').toLowerCase() === me());
+  let L = S.X.tik.filter(t => TEST() || !isTestX('tik', t.f)).sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
+  if (mine) L = L.filter(t => (t.f.Autor || '').toLowerCase() === meRead() || (TEST() && isTestX('tik', t.f)));
   const cnt = s => L.filter(t => s === 'otvoreni' ? t.f.Status !== 'resen' : t.f.Status === s).length;
   const V = L.filter(t => fl === 'svi' ? true : fl === 'otvoreni' ? t.f.Status !== 'resen' : t.f.Status === fl);
   return bar(mine ? 'Moji tiketi' : 'Tiketi za BizniSoft', mine) + `<main class="main">
@@ -1913,7 +2010,7 @@ function ordTotal(it) {
 }
 function ordWarn(it) {
   const f = finOf(it), b = bsKupac(it), w = [];
-  if (b && String(b.blok) === '1') w.push('Kupac je <b>blokiran</b> u BizniSoft-u.');
+  if (b && String(b.blok) === '1') w.push('Račun kupca je u <b>blokadi</b> (prinudna naplata).');
   if (f && f.d > 0) w.push(`Kupac ima dospeli dug <b>${money(f.d)}</b>${f.m ? `, kasni najviše ${f.m} dana` : ''}.`);
   return w;
 }
@@ -1966,6 +2063,7 @@ function ordRefresh() {
   if (f) { const i = document.querySelector(`[data-i="${f}"]`); if (i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { } } }
 }
 async function ordSend() {
+  const V0 = S.view;
   const it = S.cur, o = S.ord, k = ordKup(it), A = S.SY.artikli;
   const L = Object.entries(o.q).filter(([, q]) => num(q) > 0).map(([s, q]) => { const p = priceFor(k.k, k.pj, s, o.tip) || {}; return [s, (A.art[s] || {}).n || s, num(q), Math.round((p.cena || 0) * 100) / 100, p.rab || 0, Math.round((p.neto || 0) * num(q) * 100) / 100, p.akc || '']; });
   if (!L.length) return;
@@ -1977,7 +2075,7 @@ async function ordSend() {
   tikAdd({ Title: `Narudžbina · ${L.length} art · ${din(sum)} din`, Vrsta: 'narudzba', KupacSifra: String(it.f.Title), KupacNaziv: it.f.field_1 || '', Izmene: JSON.stringify({ tip: o.tip, kupac: k.k, pj: k.pj, l: L, iznos: Math.round(sum * 100) / 100, nap: String(nap || '').trim() }), Autor: me(), Vreme: new Date().toISOString(), Status: 'novo' });
   await logEvent('NARUDŽBINA', null, it, { Napomena: `${o.tip} · ${L.length} art · ${din(sum)} din${nap ? ' · ' + String(nap).trim() : ''}` });
   S.ord.q = {}; S.ord.tip = ''; ordSave(); S.ord = null;
-  toast('Narudžbina je poslata.'); history.back();
+  toast('Narudžbina je poslata.'); backFrom(V0);
 }
 const ordOf = t => { try { const x = JSON.parse(t.f.Izmene || '{}'); return x && x.l ? x : null; } catch (e) { return null; } };
 function ordTikHtml(t) {
@@ -2137,17 +2235,18 @@ async function wirePin() {
   map.on('click', e => S.pin.setLatLng(e.latlng));
 }
 async function pinSave() {
+  const V0 = S.view;
   const it = S.cur, ll = S.pin.getLatLng(), old = it.f.Lokacija;
   if (!await askSure('Sačuvaj lokaciju', `<p>Lokacija objekta <b>${esc(it.f.field_1 || '')}</b> biće postavljena na mesto čiode.</p>`, 'Da, sačuvaj')) return;
   it.f.Lokacija = `${ll.lat.toFixed(6)}, ${ll.lng.toFixed(6)} (±50 m) mapa`; saveItems();
   await queue({ type: 'patch', itemId: it.id, fields: { Lokacija: it.f.Lokacija } });
   await logEvent('LOKACIJA SA MAPE', { lat: ll.lat, lon: ll.lng, acc: 50 }, it, { Napomena: 'stara: ' + (old || '—') });
-  toast('Lokacija je sačuvana.'); history.back();
+  toast('Lokacija je sačuvana.'); backFrom(V0);
 }
 
 /* ---------- aktivnost (call centar, admin) ---------- */
 function vAktivnost() {
-  const ev = S.log.slice().reverse().filter(e => e.t !== 'POTENCIJAL').slice(0, 150);
+  const ev = LOG().slice().reverse().filter(e => e.t !== 'POTENCIJAL').slice(0, 150);
   const op = S.X.zad.filter(z => z.f.Status !== 'urađen' && z.f.Status !== 'otkazan' && ((z.f.Za || '').toLowerCase() === me() || z.f.Za === role()));
   let lastD = '';
   return bar('Aktivnost') + `<main class="main wide">
@@ -2160,7 +2259,7 @@ function vAktivnost() {
 /* ---------- nadzor (admin) ---------- */
 function vNadzor() {
   const s = S.nzDay || ymd(), user = S.planUser || komUsers()[0] || '';
-  const ev = S.log.filter(e => e.v && ymd(e.v) === s && (e.k || '').toLowerCase() === user);
+  const ev = LOG().filter(e => e.v && ymd(e.v) === s && (e.k || '').toLowerCase() === user);
   const st = ev.find(e => e.t === 'POČETAK DANA'), en = ev.filter(e => e.t === 'KRAJ DANA').pop();
   const P = S.X.plan.filter(p => p.f.Datum === s && (p.f.Korisnik || '').toLowerCase() === user && p.f.Status !== 'izbačen');
   const pd = P.filter(p => p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user)).length, pAll = P.filter(p => p.f.Status !== 'prebačen').length + P.filter(p => p.f.Status === 'prebačen').length;
@@ -2267,7 +2366,7 @@ async function refresh(manual) {
     try { await fetchAllX(); } catch (e) { console.warn('x', e); }
     try { await syncFetch(); } catch (e) { console.warn('sync', e); }
     // nove poslovne jedinice iz BizniSoft-a dodaje admin ili operater (ne komercijalista), samo kad ništa ne čeka na slanje
-    try { if ((isAdmin() || role() === 'op') && !tmp.length && !pend.some(o => o.type === 'create')) { await pjImport(true); if (S.items.some(x => String(x.id).startsWith('tmp'))) flush(); } } catch (e) { console.warn('pj', e); }
+    try { if (!TEST() && (isAdmin() || role() === 'op') && !tmp.length && !pend.some(o => o.type === 'create')) { await pjImport(true); if (S.items.some(x => String(x.id).startsWith('tmp'))) flush(); } } catch (e) { console.warn('pj', e); }
     // ponovo primeni izmene koje još čekaju
     pend.filter(o => o.type === 'patch').forEach(o => { const it = S.items.find(x => x.id === o.itemId); if (it) Object.keys(o.fields).forEach(k => { if (!k.includes('@')) it.f[k] = o.fields[k]; }); });
     if (S.cur) S.cur = S.items.find(x => x.id === S.cur.id) || S.cur;
