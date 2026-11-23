@@ -567,7 +567,7 @@ async function autoCloseOldVisit() {
 function beginVisit(it, p) {
   try { markPlanVisited(it); } catch (e) { }
   S.visit = { id: it.id, sifra: it.f.Title, n: it.f.field_1 || it.f.Title, start: new Date().toISOString(), audit: false };
-  S.day.visits = S.day.visits || []; S.day.visits.push({ id: it.id, n: S.visit.n, s: S.visit.start }); saveDay();
+  if (S.day) { S.day.visits = S.day.visits || []; S.day.visits.push({ id: it.id, n: S.visit.n, s: S.visit.start }); } saveDay();
 }
 // mapiranje objekta na licu mesta: provera mesta, precizan GPS, potvrda
 async function mapHere(it, title) {
@@ -673,7 +673,7 @@ async function visitEnd() {
     await queue({ type: 'patch', itemId: it.id, fields: { Beleske: it.f.Beleske } });
   }
   if (it && it.f.Obici) { it.f.Obici = false; saveItems(); await queue({ type: 'patch', itemId: it.id, fields: { Obici: false } }); }
-  const v = (S.day.visits || []).slice().reverse().find(x => x.id === S.visit.id && !x.e); if (v) { v.e = endAt || new Date().toISOString(); v.i = k.i; }
+  const v = ((S.day && S.day.visits) || []).slice().reverse().find(x => x.id === S.visit.id && !x.e); if (v) { v.e = endAt || new Date().toISOString(); v.i = k.i; }
   S.visit = null; S.vk = null; S.busy = false; saveDay();
   toast('Poseta je završena.'); backFrom(V0);
 }
@@ -751,7 +751,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 23.11.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 23.11.2026 · 2</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
