@@ -245,7 +245,7 @@ async function openFilter(k) {
   saveFlt(); S.showAll = false; render();
 }
 // teren za nov objekat: po mestu, pa po najbližem kupcu sa lokacijom, pa po izabranom pravcu
-function terenFor(mesto, pos) {
+function terenFor(mesto, pos, noSel) {
   const m = norm(mesto);
   if (m) {
     const c = {}; S.items.forEach(it => { const t = cv(it.f.AuditTeren); if (t && norm(it.f.field_4) === m) c[t] = (c[t] || 0) + 1; });
@@ -253,6 +253,7 @@ function terenFor(mesto, pos) {
     const t = TER.find(x => norm(x.slice(x.indexOf(' ') + 1)) === m); if (t) return t;
   }
   if (pos) { let bd = 15000, bt = null; S.items.forEach(it => { const l = parseLoc(it.f.Lokacija), t = cv(it.f.AuditTeren); if (l && t) { const d = dist(pos, l); if (d < bd) { bd = d; bt = t; } } }); if (bt) return bt; }
+  if (noSel) return null;
   const sel = selOf('pravac'); return sel.length === 1 && sel[0] !== 'Bez terena' ? sel[0] : null;
 }
 // lokacija i vreme iz slike (EXIF), ako ih telefon nije sklonio
@@ -751,7 +752,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 23.11.2026 · 2</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 24.11.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1370,6 +1371,34 @@ function pjMissing() {
   const byK = {}; S.items.forEach(x => { if (!x.f.Centrala) byK[String(Number(x.f.Title))] = x; });
   return K.pj.filter(p => byK[String(p.k)] && !have.has(p.k + '/' + p.s)).map(p => ({ p, c: byK[String(p.k)] }));
 }
+// teren iz šifre atributa regiona/grada (1110 = 1.01 KRUŠEVAC, 1411 = 4.011 NIŠ CENTAR)
+function terenCode(c) { c = num(c); if (c < 1101 || c > 1999 || c % 100 === 0) return null; const pre = (Math.floor(c / 100) - 10) + '.0' + Math.floor(c % 100 / 10) + (c % 10 ? String(c % 10) : ''); return TER.find(x => x.startsWith(pre + ' ')) || null; }
+// teren kupaca po poštanskom broju: tačan broj (5 cifara) ili isti početak (3 cifre)
+function pbrTeren(pbr, len) {
+  const P = String(pbr || '').replace(/\D/g, ''); if (P.length < 5) return null; const key = P.slice(0, len);
+  const K = (S.SY.kupci && S.SY.kupci.kupci) || []; const c = {};
+  K.forEach(k => { const kp = String(k.pbr || '').replace(/\D/g, ''); if (kp.length < 5 || kp.slice(0, len) !== key) return;
+    const it = S.items.find(x => x.f.Title === String(k.s)); let t = it && cv(it.f.AuditTeren);
+    if (!t) { const g = (k.atr || []).map(num).filter(x => x > 1100 && x < 2000 && x % 100).sort((a, b) => b - a)[0]; t = g && terenCode(g); }
+    if (t) c[t] = (c[t] || 0) + 1; });
+  const best = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return best ? best[0] : null;
+}
+// teren poslovne jedinice: BizniSoft → poštanski broj → mesto → okolina (pbr) → centrala; filter na ekranu se ne koristi
+function pjTeren(p, c) {
+  return terenCode(p.teren) || pbrTeren(p.pbr, 5) || (norm(p.mesto) && terenFor(p.mesto, null, true)) || pbrTeren(p.pbr, 3) || (c && cv(c.f.AuditTeren)) || null;
+}
+// jednokratno: ponovo izračunaj teren postojećih PJ (preskače one gde je Petar uradio audit); dry = samo spisak
+async function pjRecalcTeren(dry) {
+  const PJ = (S.SY.kupci && S.SY.kupci.pj) || [], out = [];
+  for (const it of S.items.filter(isPJ)) {
+    if (S.log.some(e => e.s === it.f.Title && e.t === 'AUDIT') || cv(it.f.AuditIshod)) continue;
+    const p = PJ.find(x => x.k + '/' + x.s === it.f.Title); if (!p) continue;
+    const t = pjTeren(p, centralaOf(it)), old = cv(it.f.AuditTeren) || '';
+    if (t && t !== old) { out.push([it.f.Title, p.mesto, p.pbr, old, t]); if (!dry) { it.f.AuditTeren = t; await queue({ type: 'patch', itemId: it.id, fields: { AuditTeren: t } }); } }
+  }
+  if (!dry) saveItems(); return out;
+}
+window.pjRecalcTeren = pjRecalcTeren;
 async function pjImport(silent) {
   const M = pjMissing(); if (!M.length) { if (!silent) toast('Nema novih poslovnih jedinica.'); return; }
   if (!silent && !await askSure('Poslovne jedinice', `<p>Dodati <b>${M.length}</b> poslovnih jedinica iz BizniSoft-a u listu kupaca? Svaka dobija svoju ličnu kartu, plan i posete; finansije ostaju na centrali.</p>`, 'Dodaj')) return;
@@ -1378,7 +1407,7 @@ async function pjImport(silent) {
     ['field_8', 'field_10', 'field_11', 'field_12', 'field_13', 'field_14'].forEach(k => { if (f[k]) fields[k] = f[k]; });
     if (cv(f.StatusNovi)) fields.StatusNovi = cv(f.StatusNovi);
     if (cv(f.AuditSegment)) fields.AuditSegment = cv(f.AuditSegment);
-    const t = terenFor(p.mesto, null) || cv(f.AuditTeren); if (t) fields.AuditTeren = t;
+    const t = pjTeren(p, c); if (t) fields.AuditTeren = t;
     const it = { id: 'tmp' + Date.now() + Math.random().toString(36).slice(2, 6), f: { ...fields } };
     S.items.push(it); await queue({ type: 'create', tmp: it.id, fields });
   }
