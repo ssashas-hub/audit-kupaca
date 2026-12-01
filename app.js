@@ -680,10 +680,10 @@ async function visitEnd() {
 }
 function tabs(on) {
   const n = unreadCount(), P = modOn('por') ? [['poruke', '💬', 'Poruke', n]] : [], TK = modOn('tik') ? [['tiketi', '🎫', 'Tiketi', tikNew()]] : [];
-  const N = modOn('nar') && modOn('tik') ? [['narudzbine', '🛒', 'Narudžbine', ordList().filter(t => myOrd(t) && t.f.Status === 'nacrt').length || undefined]] : [];
+  const N = modOn('nar') && modOn('tik') ? [['narudzbine', '🛒', 'Narudžbine', isKom() ? ordList().filter(t => myOrd(t) && t.f.Status === 'nacrt').length : ordNew()]] : [];
   const T = isKom() ? [['danas', '☀', 'Danas'], ['tereni', '☰', 'Kupci'], ...N, ...P, ['vise', '⋯', 'Više']]
-    : isAdmin() ? [['aktivnost', '⚡', 'Aktivnost'], ['nadzor', '📊', 'Nadzor'], ['nedelja', '📅', 'Plan'], ...P, ...TK, ['tereni', '☰', 'Kupci'], ['admin', '⚙', 'Admin'], ['vise', '⋯', 'Više']]
-    : [['aktivnost', '⚡', 'Aktivnost'], ['nedelja', '📅', 'Plan'], ...P, ...TK, ['tereni', '☰', 'Kupci'], ['vise', '⋯', 'Više']];
+    : isAdmin() ? [['aktivnost', '⚡', 'Aktivnost'], ['nadzor', '📊', 'Nadzor'], ['nedelja', '📅', 'Plan'], ...N, ...P, ...TK, ['tereni', '☰', 'Kupci'], ['admin', '⚙', 'Admin'], ['vise', '⋯', 'Više']]
+    : [['aktivnost', '⚡', 'Aktivnost'], ['nedelja', '📅', 'Plan'], ...N, ...P, ...TK, ['tereni', '☰', 'Kupci'], ['vise', '⋯', 'Više']];
   return `<nav class="tabs">${T.map(([k, i, nm, c]) => `<button class="${on === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${i}</span>${nm}${c !== undefined ? `<b class="tb">${c || ''}</b>` : ''}</button>`).join('')}</nav>`;
 }
 function dayStats() {
@@ -753,7 +753,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 2</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1161,6 +1161,7 @@ document.addEventListener('click', async e => {
     case 'oclear': if (await askSure('Obriši narudžbinu', '<p>Brišu se sve količine iz ove narudžbine.</p>', 'Obriši')) { S.ord.q = {}; ordSave(); render(); } break;
     case 'osend': await ordSend(); break;
     case 'osave': await ordStore(false); break;
+    case 'ouvoz': await ordUvoz(); break;
     case 'oedit': { const t = S.X.tik.find(x => x.id === v); if (t) { const st = await tikFresh(t); if (st === 'nacrt' || st === 'novo') await ordEdit(t, false); else { toast('Operater je u međuvremenu preuzeo narudžbinu. Možeš da je dopuniš.'); render(); } } break; }
     case 'odop': { const t = S.X.tik.find(x => x.id === v); if (t) await ordEdit(t, true); break; }
     case 'ootk': { const t = S.X.tik.find(x => x.id === v); if (t) await ordCancel(t); break; }
@@ -1542,7 +1543,9 @@ const DEF_SET = {
   razlozi: ['nije stigao, nestalo vremena', 'kupac zatvoren ili odsutan', 'promena plana, hitno drugo', 'kupac otkazao ili tražio drugi termin', 'put ili vreme', 'ostalo'],
   vrsteOdsustva: ['godišnji odmor', 'bolovanje', 'slobodan dan', 'službeno drugde', 'ostalo'],
   predlogBroj: 12,
-  izvestajMejl: false, // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
+  izvestajMejl: false,
+  nkUvoz: false, // dugme „Uvezi u BizniSoft“ se pali kad program na serveru proradi
+ // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
   izdvojeno: [],
   sinhronizacija: { kupci: 60, promet: 60, dokumenta: 30, finansije: 30, stavke: 1440, artikli: 60, zalihe: 30, od: 7, do: 19, nocu: 2 },
   kpi: { posetaDnevno: null, postovanjePlana: null, primarniZadaci: null },
@@ -1838,12 +1841,16 @@ function msgToTask(id) {
 
 /* ---------- tiketi za BizniSoft ---------- */
 const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], resen: ['Rešen', 'ok'], otkazan: ['Otkazan', ''], nacrt: ['Nacrt', ''] };
-const ORD_ST = { nacrt: ['Nacrt', ''], novo: ['Poslata', 'warn'], preuzet: ['Preuzeta', 'brand'], resen: ['U BizniSoft-u', 'ok'], otkazan: ['Otkazana', ''] };
+const ORD_ST = { nacrt: ['Nacrt', ''], novo: ['Poslata', 'warn'], preuzet: ['Preuzeta', 'brand'], uvoz: ['Uvozi se u BS…', 'brand'], resen: ['U BizniSoft-u', 'ok'], otkazan: ['Otkazana', ''] };
+// BizniSoft operater za uvoz NK (nalog → operater u BS)
+const BS_OP = { 'goca@ekolineks.onmicrosoft.com': 'GORDANA', 'tamara@ekolineks.onmicrosoft.com': 'TAMARA' };
+const bsOpOf = e => (getSet('bsOperateri') || {})[String(e || '').toLowerCase()] || BS_OP[String(e || '').toLowerCase()] || '';
 const isOrd = t => t && t.f.Vrsta === 'narudzba';
 const myOrd = t => (t.f.Autor || '').toLowerCase() === meRead();
 const ordList = () => S.X.tik.filter(t => isOrd(t) && (TEST() || !isTestX('tik', t.f)));
 const tikRows = t => { try { const x = JSON.parse(t.f.Izmene || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
-const tikNew = () => modOn('tik') ? S.X.tik.filter(t => t.f.Status === 'novo' && (TEST() || !isTestX('tik', t.f))).length : 0;
+const tikNew = () => modOn('tik') ? S.X.tik.filter(t => !isOrd(t) && t.f.Status === 'novo' && (TEST() || !isTestX('tik', t.f))).length : 0;
+const ordNew = () => S.X.tik.filter(t => isOrd(t) && t.f.Status === 'novo' && (TEST() || !isTestX('tik', t.f))).length;
 const daySet = s => new Set((Array.isArray(s) ? s : String(s || '').split(',')).map(x => norm(x)).filter(Boolean));
 const sameSet = (a, b) => a.size === b.size && [...a].every(x => b.has(x));
 const telN = s => String(s || '').replace(/\D/g, '').slice(-8);
@@ -1873,7 +1880,7 @@ function tikNotify(fields) {
   if (TEST() || !modOn('tik') || fields.Vrsta === 'provera') return;
   const who = opPrimary(); if (!who || who === me()) return;
   const what = fields.Vrsta === 'narudzba' ? '🛒 Nova narudžbina' : fields.Vrsta === 'novi' ? '🆕 Nov kupac za BizniSoft' : '🎫 Izmena podataka za BizniSoft';
-  notifyTeams(who, `${what} · ${fields.KupacNaziv || fields.KupacSifra} · ${fields.Title}. Otvori Tiketi u aplikaciji i preuzmi.`).catch(e => console.warn('tik notify', e));
+  notifyTeams(who, `${what} · ${fields.KupacNaziv || fields.KupacSifra} · ${fields.Title}. Otvori ${fields.Vrsta === 'narudzba' ? 'Narudžbine' : 'Tiketi'} u aplikaciji i preuzmi.`).catch(e => console.warn('tik notify', e));
 }
 function tikAdd(fields) { xAdd('tik', fields); tikNotify(fields); }
 function tikFromAudit(it, d) {
@@ -1906,13 +1913,12 @@ function tikCheck(t) {
 }
 function vTiketi() {
   const fl = S.tikF || 'otvoreni', mine = isKom();
-  let L = S.X.tik.filter(t => t.f.Status !== 'nacrt' && (TEST() || !isTestX('tik', t.f))).sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
+  let L = S.X.tik.filter(t => !isOrd(t) && t.f.Status !== 'nacrt' && (TEST() || !isTestX('tik', t.f))).sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
   if (mine) L = L.filter(t => (t.f.Autor || '').toLowerCase() === meRead() || (TEST() && isTestX('tik', t.f)));
   const opn = t => t.f.Status !== 'resen' && t.f.Status !== 'otkazan';
   const cnt = s => L.filter(t => s === 'otvoreni' ? opn(t) : t.f.Status === s).length;
   const V = L.filter(t => fl === 'svi' ? true : fl === 'otvoreni' ? opn(t) : t.f.Status === fl);
   return bar(mine ? 'Moji tiketi' : 'Tiketi za BizniSoft', mine) + `<main class="main">
-    ${modOn('nar') && !mine ? '<button class="btn" style="width:100%;margin-bottom:10px" data-a="tab" data-v="narudzbine">🛒 Pregled narudžbina ›</button>' : ''}
     <div class="seg">${[['otvoreni', 'Otvoreni'], ['novo', 'Novi'], ['preuzet', 'Preuzeti'], ['resen', 'Rešeni'], ['svi', 'Svi']].map(([k, n]) => `<button class="${fl === k ? 'on' : ''}" data-a="tikf" data-v="${k}">${n}${k !== 'svi' ? ' · ' + cnt(k) : ''}</button>`).join('')}</div>
     ${V.map(t => { const s = TIK_ST[t.f.Status] || ['?', '']; return `<div class="row" data-a="tiket" data-v="${esc(t.id)}"><div class="grow"><div class="t ell">${esc(t.f.KupacNaziv || t.f.KupacSifra)}</div><div class="s ell">${esc(t.f.Title)}</div><div class="s">${esc(nameOf(t.f.Autor))} · ${dLabel(ymd(t.f.Vreme))} ${hhmm(t.f.Vreme)}${t.f.Preuzeo && t.f.Status === 'preuzet' ? ' · preuzeo ' + esc(nameOf(t.f.Preuzeo)) : ''}</div></div><div class="right"><span class="badge ${s[1]}">${s[0]}</span>${tikCheck(t)}</div></div>`; }).join('') || '<div class="empty">Nema tiketa u ovom prikazu.</div>'}
   </main>` + (mine ? '' : tabs('tiketi'));
@@ -1934,7 +1940,7 @@ function vTiket() {
       ${f.Komentar ? `<dt>Komentar</dt><dd>${esc(f.Komentar)}</dd>` : ''}</dl></div>
     ${isOrd(t) && myOrd(t) ? `<div class="row2" style="display:flex;gap:8px;margin-bottom:10px">${f.Status === 'nacrt' || f.Status === 'novo' ? `<button class="btn pri" style="flex:2" data-a="oedit" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? '✏️ Nastavi nacrt' : '✏️ Ispravi'}</button><button class="btn" style="flex:1" data-a="ootk" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? 'Obriši' : 'Otkaži'}</button>` : f.Status !== 'otkazan' ? `<button class="btn pri" style="flex:1" data-a="odop" data-v="${esc(t.id)}">➕ Dopuni narudžbinu</button>` : ''}</div>` : ''}
     ${f.Status === 'nacrt' ? '' : `<button class="btn" style="width:100%" data-a="tikaut">💬 ${myOrd(t) && !isKom() ? 'Piši' : 'Piši autoru (' + esc(nameOf(f.Autor)) + ')'}</button>`}
-  </main>${can && f.Status !== 'resen' && f.Status !== 'otkazan' && f.Status !== 'nacrt' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? '<button class="btn pri" data-a="tikpre">Preuzmi</button>' : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>`}</div></div>` : ''}`;
+  </main>${can && isOrd(t) && f.Status === 'uvoz' ? `<div class="foot"><div class="in"><span class="s grow">⏳ Program na serveru pravi NK (najviše minut). Osveži za rezultat.</span><button class="btn" data-a="refresh">Osveži</button></div></div>` : can && f.Status !== 'resen' && f.Status !== 'otkazan' && f.Status !== 'nacrt' && f.Status !== 'uvoz' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? `<button class="btn ${isOrd(t) ? '' : 'pri'}" data-a="tikpre">Preuzmi</button>${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button>' : ''}` : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button><button class="btn" data-a="tikres" title="NK uneta ručno">Rešeno</button>' : '<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>'}`}</div></div>` : ''}`;
 }
 async function tikAct(a) {
   const t = S.X.tik.find(x => x.id === S.tikId); if (!t) return;
@@ -1991,16 +1997,17 @@ function priceFor(kup, pj, sifra, tip) {
   const katr = new Set((A.kupatr || {})[String(k)] || []), aatr = X.aat[s] || new Set();
   const ak = (A.akc || []).filter(x => dateOk(x, d) && (x.a === s || (!x.a && x.aa && aatr.has(x.aa))) && (!x.k || x.k === k) && (!x.ka || katr.has(x.ka)));
   const fx = ak.filter(x => x.c > 0).sort((a, b) => (!!b.k - !!a.k) || (!!b.a - !!a.a) || (a.pr - b.pr));
-  if (fx.length) return { base, cena: fx[0].c, rab: 0, neto: fx[0].c, akc: fx[0].n || 'akcija' };
+  const usl = () => {
+    const U = (A.usl || []).filter(u => dateOk(u, d) && (u.k || u.ka) && (!u.k || u.k === k) && (!u.ka || katr.has(u.ka)) && (!u.a || u.a === s) && (!u.aa || aatr.has(u.aa)) && (!u.d || u.d === tip));
+    U.sort((a, b) => ((b.k ? 8 : 0) + (b.a ? 4 : b.aa ? 2 : 0) + (b.d ? 1 : 0)) - ((a.k ? 8 : 0) + (a.a ? 4 : a.aa ? 2 : 0) + (a.d ? 1 : 0)));
+    return U.length ? [U[0].r, U[0].k ? 'lični rabat' : 'rabat kategorije'] : ki.r ? [ki.r, 'rabat kupca'] : [0, ''];
+  };
+  // akcijska cena: BizniSoft na nju primenjuje i rabat kupca (izmereno 01.12.2026, NK400013663)
+  if (fx.length) { const [ur] = usl(); return { base, cena: fx[0].c, rab: ur, neto: fx[0].c * (1 - ur / 100), akc: fx[0].n || 'akcija' }; }
   const ar = ak.filter(x => x.r > 0 && !(x.c > 0)).sort((a, b) => (!!b.k - !!a.k) || (!!b.a - !!a.a));
   let rab = 0, izvor = '';
   if (ar.length) { rab = ar[0].r; izvor = ar[0].n || 'akcija'; }
-  else {
-    const U = (A.usl || []).filter(u => dateOk(u, d) && (u.k || u.ka) && (!u.k || u.k === k) && (!u.ka || katr.has(u.ka)) && (!u.a || u.a === s) && (!u.aa || aatr.has(u.aa)) && (!u.d || u.d === tip));
-    U.sort((a, b) => ((b.k ? 8 : 0) + (b.a ? 4 : b.aa ? 2 : 0) + (b.d ? 1 : 0)) - ((a.k ? 8 : 0) + (a.a ? 4 : a.aa ? 2 : 0) + (a.d ? 1 : 0)));
-    if (U.length) { rab = U[0].r; izvor = U[0].k ? 'lični rabat' : 'rabat kategorije'; }
-    else if (ki.r) { rab = ki.r; izvor = 'rabat kupca'; }
-  }
+  else [rab, izvor] = usl();
   return { base, cena: base, rab, neto: base * (1 - rab / 100), akc: ar.length ? izvor : '', izvor };
 }
 function ordKup(it) { return { k: Number(bsKey(it)), pj: it.f.Centrala ? num(it.f.PJ) : 0 }; }
@@ -2100,7 +2107,7 @@ function vNarudzba() {
       <div class="sh" style="margin-top:12px">Kako kupac plaća ovu narudžbinu?</div>
       <button class="big-act" style="width:100%;margin-bottom:10px" data-a="otip" data-v="OA"><span>📄</span>Na valutu (otpremnica) · rabat ${qfmt(r('OA'))}%</button>
       <button class="big-act" style="width:100%" data-a="otip" data-v="PF"><span>💵</span>Plaća odmah (profaktura) · rabat ${qfmt(r('PF'))}%</button>
-      <p class="s">Rabat je iz uslova u BizniSoft-u. Na artiklima sa akcijskom cenom nema rabata.</p>
+      <p class="s">Rabat je iz uslova u BizniSoft-u i važi i na akcijsku cenu.</p>
     </main>`;
   }
   const us = ordUsual(it), qn = norm(o.s || '');
@@ -2171,7 +2178,7 @@ async function ordStore(send) {
     if (st === 'nacrt') { fx.Status = send ? 'novo' : 'nacrt'; if (send) fx.Vreme = now; }
     xSet('tik', t, fx); tid = t.id;
     if (send && st === 'nacrt') tikNotify({ ...t.f });
-    if (edit && !TEST()) { const who = opPrimary(); if (who && who !== me()) notifyTeams(who, `✏️ Narudžbina ispravljena · ${base.KupacNaziv || base.KupacSifra} · ${base.Title}. Još nije preuzeta, otvori Tiketi.`).catch(e => console.warn(e)); }
+    if (edit && !TEST()) { const who = opPrimary(); if (who && who !== me()) notifyTeams(who, `✏️ Narudžbina ispravljena · ${base.KupacNaziv || base.KupacSifra} · ${base.Title}. Još nije preuzeta, otvori Narudžbine.`).catch(e => console.warn(e)); }
   } else {
     const fx = { ...base, Autor: me(), Vreme: now, Status: send ? 'novo' : 'nacrt' };
     if (send) tikAdd(fx); else xAdd('tik', fx);
@@ -2181,7 +2188,7 @@ async function ordStore(send) {
   toast(send ? (edit ? 'Ispravka je poslata.' : dop ? 'Dopuna je poslata.' : 'Narudžbina je poslata.') : 'Narudžbina je sačuvana kao nacrt. Nađeš je u Narudžbinama.'); backFrom(V0);
 }
 /* ---------- ekran Narudžbine ---------- */
-const ONF_ST = [['otv', 'Otvorene'], ['nacrt', 'Nacrti'], ['novo', 'Poslate'], ['preuzet', 'Preuzete'], ['resen', 'U BizniSoft-u'], ['otkazan', 'Otkazane'], ['sve', 'Sve']];
+const ONF_ST = [['otv', 'Otvorene'], ['nacrt', 'Nacrti'], ['novo', 'Poslate'], ['preuzet', 'Preuzete'], ['uvoz', 'Uvoz u BS'], ['resen', 'U BizniSoft-u'], ['otkazan', 'Otkazane'], ['sve', 'Sve']];
 const ONF_PER = [['1', 'Danas'], ['7', '7 dana'], ['30', '30 dana'], ['90', '3 meseca'], ['0', 'Sve']];
 function ordFiltered(ignoreSt) {
   const F = S.onf, q = norm(F.q || ''), op = !isKom();
@@ -2189,7 +2196,7 @@ function ordFiltered(ignoreSt) {
   if (!op || F.ko === 'moje') L = L.filter(myOrd); else if (F.ko) L = L.filter(t => (t.f.Autor || '').toLowerCase() === F.ko);
   if (num(F.per) > 0) { const od = ymd(new Date(Date.now() - (num(F.per) - 1) * 864e5)); L = L.filter(t => t.f.Status === 'nacrt' || ymd(t.f.Vreme) >= od); }
   if (q) L = L.filter(t => norm([t.f.KupacNaziv, t.f.KupacSifra, t.f.BSSifra].join(' ')).includes(q));
-  if (!ignoreSt) L = L.filter(t => F.st === 'sve' ? true : F.st === 'otv' ? ['nacrt', 'novo', 'preuzet'].includes(t.f.Status) : t.f.Status === F.st);
+  if (!ignoreSt) L = L.filter(t => F.st === 'sve' ? true : F.st === 'otv' ? ['nacrt', 'novo', 'preuzet', 'uvoz'].includes(t.f.Status) : t.f.Status === F.st);
   return L.sort((a, b) => (b.f.Status === 'nacrt') - (a.f.Status === 'nacrt') || String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
 }
 function ordListHtml() {
@@ -2202,17 +2209,17 @@ function ordListHtml() {
   return (rows.join('') || '<div class="empty">Nema narudžbina u ovom prikazu.</div>') + (L.length ? `<div class="s" style="margin:10px 2px">${L.length} narudžbina · ukupno ${din(sum)} din bez PDV (bez otkazanih)</div>` : '');
 }
 function vNarudzbine() {
-  const F = S.onf || (S.onf = { st: 'otv', per: '30', q: '', ko: isKom() ? '' : '' }), op = !isKom();
-  const all = ordFiltered(true), cnt = k => all.filter(t => k === 'sve' ? true : k === 'otv' ? ['nacrt', 'novo', 'preuzet'].includes(t.f.Status) : t.f.Status === k).length;
+  const F = S.onf || (S.onf = { st: 'otv', per: '30', q: '', ko: '' }), op = !isKom();
+  const all = ordFiltered(true), cnt = k => all.filter(t => k === 'sve' ? true : k === 'otv' ? ['nacrt', 'novo', 'preuzet', 'uvoz'].includes(t.f.Status) : t.f.Status === k).length;
   const autori = [...new Set(ordList().map(t => (t.f.Autor || '').toLowerCase()).filter(Boolean))];
-  return bar('Narudžbine', op) + `<main class="main">
+  return bar('Narudžbine', false) + `<main class="main">
     <button class="btn pri" style="width:100%;margin-bottom:10px" data-a="onew">＋ Nova narudžbina</button>
     <div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="onq" placeholder="Kupac, šifra ili broj NK" value="${esc(F.q || '')}"></div>
     ${op ? `<select class="dinp" data-i="onko"><option value="">Svi komercijalisti i operateri</option><option value="moje" ${F.ko === 'moje' ? 'selected' : ''}>Moje</option>${autori.map(a => `<option value="${esc(a)}" ${F.ko === a ? 'selected' : ''}>${esc(nameOf(a))}</option>`).join('')}</select>` : ''}
     <div class="seg">${ONF_ST.map(([k, n]) => `<button class="${F.st === k ? 'on' : ''}" data-a="onf" data-v="st:${k}">${n} · ${cnt(k)}</button>`).join('')}</div>
     <div class="seg">${ONF_PER.map(([k, n]) => `<button class="${String(F.per) === k ? 'on' : ''}" data-a="onf" data-v="per:${k}">${n}</button>`).join('')}</div>
     <div id="onlist">${ordListHtml()}</div>
-  </main>` + (op ? '' : tabs('narudzbine'));
+  </main>` + tabs('narudzbine');
 }
 function ordPickList() {
   const q = norm(S.opq || ''), ok = it => !isHub(it) && bsKey(it) && cv(it.f.StatusNovi) !== 'zatvoren';
@@ -2231,6 +2238,20 @@ function vOrdPick() {
     <div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="opq" placeholder="Naziv, šifra, PIB ili mesto kupca" value="${esc(S.opq || '')}" autofocus></div>
     <div id="oplist">${ordPickList()}</div></main>`;
 }
+// komanda za uvoz u BizniSoft: program na serveru pravi NK na BS operatera onoga ko je pritisnuo
+async function ordUvoz() {
+  const t = S.X.tik.find(x => x.id === S.tikId); if (!t || !isOrd(t)) return;
+  const op = bsOpOf(me()); if (!op) { toast('Tvoj nalog nema podešenog BizniSoft operatera (Admin → Podešavanja).'); return; }
+  const st = await tikFresh(t);
+  if (st !== 'novo' && st !== 'preuzet') { toast('Narudžbina je u međuvremenu promenjena (' + ((ORD_ST[st] || [st])[0]) + ').'); render(); return; }
+  if (st === 'preuzet' && (t.f.Preuzeo || '').toLowerCase() !== me()) { toast('Narudžbinu je preuzeo ' + nameOf(t.f.Preuzeo) + '.'); return; }
+  const x = ordOf(t) || {};
+  if (!await askSure('Uvezi u BizniSoft', `<p><b>${esc(t.f.KupacNaziv || t.f.KupacSifra)}</b>${x.pj ? ' · poslovna jedinica ' + esc(x.pj) : ''}<br>${x.tip === 'PF' ? 'plaća odmah (PF)' : 'na valutu (OA)'} · ${(x.l || []).length} artikala · ${din(x.iznos)} din bez PDV</p><p>Program na serveru pravi <b>nepotvrđenu NK</b> na operatera <b>${esc(op)}</b>. Cene, rabat i akcije računa BizniSoft; ako se razlikuju od cena u narudžbini, videćeš to ovde.</p><p>NK posle proveri i potvrdi u BizniSoft-u.</p>`, 'Uvezi')) return;
+  const now = new Date().toISOString(); x.uvoz = { op, ko: me(), v: now };
+  const fx = { Status: 'uvoz', Izmene: JSON.stringify(x) };
+  if (st === 'novo') { fx.Preuzeo = me(); fx.Preuzeto = now; }
+  xSet('tik', t, fx); await flush(); toast('Poslato na uvoz. NK stiže za najviše minut.'); render();
+}
 async function ordCancel(t) {
   const st = await tikFresh(t);
   if (st !== 'nacrt' && st !== 'novo') { toast('Narudžbina je već preuzeta i ne može da se otkaže iz aplikacije. Piši operateru.'); render(); return; }
@@ -2246,7 +2267,7 @@ function ordTikHtml(t) {
   const x = ordOf(t); if (!x) return '';
   return `<div class="card"><div class="s">${x.tip === 'PF' ? 'Plaća odmah · profaktura (PF)' : 'Na valutu · otpremnica (OA)'} · šifra kupca u BS: <b>${esc(x.kupac)}</b>${x.pj ? ` · poslovna jedinica <b>${esc(x.pj)}</b>` : ''}</div>
     <table class="tbl"><tr><th>Artikal</th><th>Kol.</th><th>Cena</th><th>Rab.</th><th>Iznos</th></tr>${x.l.map(r => `<tr><td>${esc(r[1])}<div class="s">${esc(r[0])}${r[6] ? ' · ' + esc(r[6]) : ''}</div></td><td>${qfmt(r[2])}</td><td>${din(r[3])}</td><td>${r[4] ? qfmt(r[4]) + '%' : ''}</td><td>${din(r[5])}</td></tr>`).join('')}
-    <tr><td colspan="4"><b>Ukupno bez PDV</b></td><td><b>${din(x.iznos)}</b></td></tr></table>${x.nap ? `<p><b>Napomena:</b> ${esc(x.nap)}</p>` : ''}${x.dop ? `<p class="s">➕ Dopuna uz narudžbinu od ${fmtDate(x.dop.v)} ${hhmm(x.dop.v)}${x.dop.nk ? ' · ' + esc(x.dop.nk) : ''} <button class="lnk" data-a="tiket" data-v="${esc(x.dop.id)}">otvori ›</button></p>` : ''}${(x.hist || []).length ? `<p class="s">✏️ ${x.hist.map(h => `${esc(h.sta)} ${fmtDate(h.v)} ${hhmm(h.v)}`).join(' · ')}</p>` : ''}</div>`;
+    <tr><td colspan="4"><b>Ukupno bez PDV</b></td><td><b>${din(x.iznos)}</b></td></tr></table>${x.nap ? `<p><b>Napomena:</b> ${esc(x.nap)}</p>` : ''}${x.dop ? `<p class="s">➕ Dopuna uz narudžbinu od ${fmtDate(x.dop.v)} ${hhmm(x.dop.v)}${x.dop.nk ? ' · ' + esc(x.dop.nk) : ''} <button class="lnk" data-a="tiket" data-v="${esc(x.dop.id)}">otvori ›</button></p>` : ''}${(x.hist || []).length ? `<p class="s">✏️ ${x.hist.map(h => `${esc(h.sta)} ${fmtDate(h.v)} ${hhmm(h.v)}`).join(' · ')}</p>` : ''}${x.uvoz ? `<p class="s">⇪ Uvoz u BS: ${esc(nameOf(x.uvoz.ko))} · ${fmtDate(x.uvoz.v)} ${hhmm(x.uvoz.v)} · operater ${esc(x.uvoz.op)}</p>` : ''}${x.uvozRez && (x.uvozRez.razlike || []).length ? `<div class="card warnc"><b>Cene u BizniSoft-u se razlikuju:</b><table class="tbl"><tr><th>Artikal</th><th>Aplikacija</th><th>BizniSoft</th></tr>${x.uvozRez.razlike.map(r => `<tr><td>${esc(r.n || r.s)}</td><td>${din(r.app)}</td><td><b>${din(r.bs)}</b></td></tr>`).join('')}</table><div class="s">neto cena po jedinici, bez PDV</div></div>` : ''}${x.uvozRez && x.uvozRez.greska ? `<div class="card warnc"><b>Uvoz nije uspeo:</b> ${esc(x.uvozRez.greska)}</div>` : ''}</div>`;
 }
 function ordCheck(t) {
   const x = ordOf(t), nk = String(t.f.BSSifra || '').trim().toUpperCase(); if (!x || !nk || !S.SY.dokumenta) return '';
