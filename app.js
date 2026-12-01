@@ -753,7 +753,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 3</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 4</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1154,7 +1154,7 @@ document.addEventListener('click', async e => {
     case 'thread': openThread(v); break;
     case 'tikf': S.tikF = v; rerender(); break;
     case 'kord': openOrder(S.cur); break;
-    case 'otip': S.ord.tip = v; ordSave(); render(); scrollTo(0, 0); break;
+    case 'otip': S.ord.tip = v === 'OAB' ? 'OA' : v; S.ord.brzo = v === 'OAB'; ordSave(); render(); scrollTo(0, 0); break;
     case 'otipch': S.ord.tip = ''; ordSave(); render(); break;
     case 'otab': S.ord.tab = v; if (v !== 'sve' && v !== 'korpa') { S.ord.s = ''; S.ord.kat = ''; } ordSave(); render(); scrollTo(0, 0); break;
     case 'oq': { const a = S.SY.artikli.art[v], cur = num(S.ord.q[v]); const st = el.dataset.k === 'tp' ? (a.tp || 1) : ordStep(a) * num(el.dataset.k); ordSetQ(v, cur + st); ordRefresh(); break; }
@@ -1544,7 +1544,8 @@ const DEF_SET = {
   vrsteOdsustva: ['godišnji odmor', 'bolovanje', 'slobodan dan', 'službeno drugde', 'ostalo'],
   predlogBroj: 12,
   izvestajMejl: false,
-  nkUvoz: false, // dugme „Uvezi u BizniSoft“ se pali kad program na serveru proradi
+  nkUvoz: false,
+  bsOperateri: {}, // nalog → BizniSoft operater za uvoz NK (dopuna stalnog spiska BS_OP) // dugme „Uvezi u BizniSoft“ se pali kad program na serveru proradi
  // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
   izdvojeno: [],
   sinhronizacija: { kupci: 60, promet: 60, dokumenta: 30, finansije: 30, stavke: 1440, artikli: 60, zalihe: 30, od: 7, do: 19, nocu: 2 },
@@ -1554,7 +1555,7 @@ const DEF_SET = {
 function getSet(k) {
   const it = S.X.pod.find(x => x.f.Title === k);
   if (it) { try { return JSON.parse(it.f.Vrednost); } catch (e) { } }
-  return JSON.parse(JSON.stringify(DEF_SET[k]));
+  return DEF_SET[k] === undefined ? undefined : JSON.parse(JSON.stringify(DEF_SET[k]));
 }
 function putSet(k, v) {
   const it = S.X.pod.find(x => x.f.Title === k), val = JSON.stringify(v);
@@ -2010,6 +2011,8 @@ function priceFor(kup, pj, sifra, tip) {
   else [rab, izvor] = usl();
   return { base, cena: base, rab, neto: base * (1 - rab / 100), akc: ar.length ? izvor : '', izvor };
 }
+const ordRT = o => o && o.tip === 'OA' && o.brzo ? 'PF' : (o && o.tip);
+const ordTipTxt = o => o.tip === 'PF' ? 'profaktura (PF)' : o.brzo ? 'otpremnica, plaća odmah' : 'otpremnica, na valutu';
 function ordKup(it) { return { k: Number(bsKey(it)), pj: it.f.Centrala ? num(it.f.PJ) : 0 }; }
 function ordLoad() { try { return JSON.parse(localStorage.getItem(LS_ORD) || '{}'); } catch (e) { return {}; } }
 function ordSave() { const all = ordLoad(); if (S.ord) { if (Object.keys(S.ord.q).length || S.ord.tip) all[S.ord.id] = S.ord; else delete all[S.ord.id]; } try { localStorage.setItem(LS_ORD, JSON.stringify(all)); } catch (e) { } }
@@ -2026,7 +2029,7 @@ function openOrder(it, replace) {
 // narudžbina iz tiketa (nacrt ili poslata, za ispravku)
 function ordFromTik(it, t) {
   const x = ordOf(t) || { l: [] }, q = {}; x.l.forEach(r => { q[String(r[0])] = num(r[2]); });
-  return { id: it.id, tip: x.tip || '', q, s: '', kat: '', tab: 'korpa', tid: t.id, nap: x.nap || '', dop: x.dop || null, hist: x.hist || [] };
+  return { id: it.id, tip: x.tip || '', brzo: !!x.brzo, q, s: '', kat: '', tab: 'korpa', tid: t.id, nap: x.nap || '', dop: x.dop || null, hist: x.hist || [] };
 }
 async function ordEdit(t, dopuna) {
   const it = itemBySifra(t.f.KupacSifra); if (!it) { toast('Kupac nije pronađen u aplikaciji.'); return; }
@@ -2073,7 +2076,7 @@ function ordPreporuka(it) {
 function ordStep(a) { return a && a.kp > 0 ? a.kp : 1; }
 function ordRow(it, s, hint) {
   const A = S.SY.artikli, a = A.art[s]; if (!a) return '';
-  const o = S.ord, k = ordKup(it), p = priceFor(k.k, k.pj, s, o.tip) || {}, q = num(o.q[s]);
+  const o = S.ord, k = ordKup(it), p = priceFor(k.k, k.pj, s, ordRT(o)) || {}, q = num(o.q[s]);
   const z = S.SY.zalihe && S.SY.zalihe.k[s], fr = z ? num(z.f) : null;
   const pak = [a.kp > 0 ? `kom. pak. ${qfmt(a.kp)}` : '', a.tp > 0 ? `trans. pak. ${qfmt(a.tp)}` : ''].filter(Boolean).join(' · ');
   const odd = q && a.kp > 1 && Math.abs(q / a.kp - Math.round(q / a.kp)) > 1e-6;
@@ -2087,7 +2090,7 @@ function ordRow(it, s, hint) {
 }
 function ordTotal(it) {
   const k = ordKup(it); let n = 0, sum = 0;
-  Object.entries(S.ord.q).forEach(([s, q]) => { if (num(q) > 0) { n++; const p = priceFor(k.k, k.pj, s, S.ord.tip); if (p) sum += p.neto * num(q); } });
+  Object.entries(S.ord.q).forEach(([s, q]) => { if (num(q) > 0) { n++; const p = priceFor(k.k, k.pj, s, ordRT(S.ord)); if (p) sum += p.neto * num(q); } });
   return { n, sum };
 }
 function ordWarn(it) {
@@ -2104,10 +2107,11 @@ function vNarudzba() {
     return bar('Narudžbina', true) + `<main class="main">
       <div class="t">${esc(it.f.field_1 || it.f.Title)}</div>${it.f.Centrala ? `<div class="s">poslovna jedinica · cene i rabat centrale ${esc(it.f.Centrala)}</div>` : ''}
       ${w.length ? `<div class="card warnc">${w.join('<br>')}</div>` : ''}
-      <div class="sh" style="margin-top:12px">Kako kupac plaća ovu narudžbinu?</div>
-      <button class="big-act" style="width:100%;margin-bottom:10px" data-a="otip" data-v="OA"><span>📄</span>Na valutu (otpremnica) · rabat ${qfmt(r('OA'))}%</button>
-      <button class="big-act" style="width:100%" data-a="otip" data-v="PF"><span>💵</span>Plaća odmah (profaktura) · rabat ${qfmt(r('PF'))}%</button>
-      <p class="s">Rabat je iz uslova u BizniSoft-u. Na artiklima sa akcijskom cenom nema rabata.</p>
+      <div class="sh" style="margin-top:12px">Dokument i plaćanje</div>
+      <button class="big-act" style="width:100%;margin-bottom:10px" data-a="otip" data-v="OA"><span>📄</span>Otpremnica (OA) · plaća na valutu · rabat ${qfmt(r('OA'))}%</button>
+      <button class="big-act" style="width:100%;margin-bottom:10px" data-a="otip" data-v="OAB"><span>⚡</span>Otpremnica (OA) · plaća odmah · predlog rabata za brzo plaćanje ${qfmt(r('PF'))}%</button>
+      <button class="big-act" style="width:100%" data-a="otip" data-v="PF"><span>💵</span>Profaktura (PF) · rabat ${qfmt(r('PF'))}%</button>
+      <p class="s">Rabat je iz uslova u BizniSoft-u. Na artiklima sa akcijskom cenom nema rabata. Kod otpremnice o rabatu za brzo plaćanje konačno odlučuje operater.</p>
     </main>`;
   }
   const us = ordUsual(it), qn = norm(o.s || '');
@@ -2125,7 +2129,7 @@ function vNarudzba() {
   const t = ordTotal(it), kc = Object.keys(o.q).filter(s => num(o.q[s]) > 0).length;
   const zg = S.SY.zalihe ? S.SY.zalihe.gen : null;
   const tk = o.tid ? S.X.tik.find(x => x.id === o.tid) : null, ed = tk && tk.f.Status === 'novo';
-  return bar((ed ? 'Ispravka · ' : o.dop ? 'Dopuna · ' : 'Narudžbina · ') + (o.tip === 'PF' ? 'plaća odmah' : 'na valutu'), true) + `<main class="main">
+  return bar((ed ? 'Ispravka · ' : o.dop ? 'Dopuna · ' : 'Narudžbina · ') + (o.tip === 'PF' ? 'PF' : o.brzo ? 'OA, plaća odmah' : 'OA, na valutu'), true) + `<main class="main">
     <div class="t ell">${esc(it.f.field_1 || it.f.Title)}</div>
     ${ed ? `<div class="card warnc">✏️ Ispravljaš narudžbinu poslatu ${fmtDate(tk.f.Vreme)} u ${hhmm(tk.f.Vreme)}. Operater je još nije preuzeo.</div>` : tk && tk.f.Status === 'nacrt' ? `<div class="s">📝 Nacrt sačuvan ${fmtDate(tk.f.Vreme)} ${hhmm(tk.f.Vreme)}</div>` : ''}
     ${o.dop ? `<div class="card">➕ Dopuna uz narudžbinu od ${fmtDate(o.dop.v)} ${hhmm(o.dop.v)}${o.dop.nk ? ' · ' + esc(o.dop.nk) : ''}</div>` : ''}
@@ -2151,7 +2155,7 @@ async function ordSend() { return ordStore(true); }
 async function ordStore(send) {
   const V0 = S.view;
   const it = S.cur, o = S.ord, k = ordKup(it), A = S.SY.artikli;
-  const L = Object.entries(o.q).filter(([, q]) => num(q) > 0).map(([s, q]) => { const p = priceFor(k.k, k.pj, s, o.tip) || {}; return [s, (A.art[s] || {}).n || s, num(q), Math.round((p.cena || 0) * 100) / 100, p.rab || 0, Math.round((p.neto || 0) * num(q) * 100) / 100, p.akc || '']; });
+  const L = Object.entries(o.q).filter(([, q]) => num(q) > 0).map(([s, q]) => { const p = priceFor(k.k, k.pj, s, ordRT(o)) || {}; return [s, (A.art[s] || {}).n || s, num(q), Math.round((p.cena || 0) * 100) / 100, p.rab || 0, Math.round((p.neto || 0) * num(q) * 100) / 100, p.akc || '']; });
   if (!L.length) return;
   const sum = L.reduce((a, x) => a + x[5], 0), w = ordWarn(it), now = new Date().toISOString();
   let t = o.tid ? S.X.tik.find(x => x.id === o.tid) : null;
@@ -2163,13 +2167,13 @@ async function ordStore(send) {
   if (send) {
     const low = L.filter(x => { const z = S.SY.zalihe && S.SY.zalihe.k[x[0]]; return z && x[2] > num(z.f); });
     const head = edit ? 'Pošalji ispravku' : dop ? 'Pošalji dopunu' : 'Pošalji narudžbinu';
-    if (!await askSure(head, `${note ? `<p class="late">${note}</p>` : ''}<p><b>${esc(it.f.field_1 || it.f.Title)}</b><br>${o.tip === 'PF' ? 'plaća odmah (PF)' : 'na valutu (OA)'} · ${L.length} artikala · <b>${din(sum)} din</b> bez PDV</p>${dop ? `<p>Dopuna uz: ${esc(dop.title)}${dop.nk ? ' · ' + esc(dop.nk) : ''}</p>` : ''}${w.length ? `<p class="late">${w.join('<br>')}</p>` : ''}${low.length ? `<p class="late">Nema dovoljno na stanju: ${low.map(x => esc(x[1])).join(', ')}</p>` : ''}<p>${edit ? 'Ista narudžbina se menja, a operater dobija obaveštenje o ispravci.' : 'Narudžbina ide operateru kao tiket.'}</p>`, 'Pošalji')) return;
+    if (!await askSure(head, `${note ? `<p class="late">${note}</p>` : ''}<p><b>${esc(it.f.field_1 || it.f.Title)}</b><br>${ordTipTxt(o)} · ${L.length} artikala · <b>${din(sum)} din</b> bez PDV</p>${dop ? `<p>Dopuna uz: ${esc(dop.title)}${dop.nk ? ' · ' + esc(dop.nk) : ''}</p>` : ''}${w.length ? `<p class="late">${w.join('<br>')}</p>` : ''}${low.length ? `<p class="late">Nema dovoljno na stanju: ${low.map(x => esc(x[1])).join(', ')}</p>` : ''}<p>${edit ? 'Ista narudžbina se menja, a operater dobija obaveštenje o ispravci.' : 'Narudžbina ide operateru kao tiket.'}</p>`, 'Pošalji')) return;
   } else if (note) toast('Narudžbina je već preuzeta: čuva se kao nacrt dopune.');
   let nap = o.nap || '';
   if (send) { const r = await askText('Napomena uz narudžbinu (nije obavezno)', 'npr. isporuka u petak, pozvati pre dostave', nap); if (r === null) return; nap = String(r || '').trim(); }
   const hist = (o.hist || []).slice();
   if (edit) hist.push({ v: now, ko: me(), sta: 'ispravka' });
-  const pay = { tip: o.tip, kupac: k.k, pj: k.pj, l: L, iznos: Math.round(sum * 100) / 100, nap };
+  const pay = { tip: o.tip, brzo: !!(o.tip === 'OA' && o.brzo), kupac: k.k, pj: k.pj, l: L, iznos: Math.round(sum * 100) / 100, nap };
   if (dop) pay.dop = dop; if (hist.length) pay.hist = hist;
   const base = { Title: `${dop ? 'Dopuna' : 'Narudžbina'} · ${L.length} art · ${din(sum)} din`, Vrsta: 'narudzba', KupacSifra: String(it.f.Title), KupacNaziv: it.f.field_1 || '', Izmene: JSON.stringify(pay) };
   let tid;
@@ -2203,7 +2207,7 @@ function ordListHtml() {
   const L = ordFiltered(); let sum = 0;
   const rows = L.map(t => { const x = ordOf(t) || {}, st = ORD_ST[t.f.Status] || ['?', '']; if (t.f.Status !== 'otkazan') sum += num(x.iznos);
     return `<div class="row" data-a="ord1" data-v="${esc(t.id)}"><div class="grow"><div class="t ell">${esc(t.f.KupacNaziv || t.f.KupacSifra)}</div>
-      <div class="s ell">${x.dop ? '➕ dopuna · ' : ''}${(x.l || []).length} art · <b>${din(x.iznos)}</b> din · ${x.tip === 'PF' ? 'PF' : 'OA'}${(x.hist || []).length ? ' · ✏️ ispravljena' : ''}</div>
+      <div class="s ell">${x.dop ? '➕ dopuna · ' : ''}${(x.l || []).length} art · <b>${din(x.iznos)}</b> din · ${x.tip === 'PF' ? 'PF' : x.brzo ? 'OA ⚡' : 'OA'}${(x.hist || []).length ? ' · ✏️ ispravljena' : ''}</div>
       <div class="s">${!isKom() ? esc(nameOf(t.f.Autor)) + ' · ' : ''}${dLabel(ymd(t.f.Vreme))} ${hhmm(t.f.Vreme)}${t.f.Preuzeo && t.f.Status !== 'novo' ? ' · ' + esc(nameOf(t.f.Preuzeo)) : ''}${t.f.BSSifra ? ' · ' + esc(t.f.BSSifra) : ''}</div></div>
       <div class="right"><span class="badge ${st[1]}">${st[0]}</span>${t.f.Status === 'resen' ? tikCheck(t) : ''}</div></div>`; });
   return (rows.join('') || '<div class="empty">Nema narudžbina u ovom prikazu.</div>') + (L.length ? `<div class="s" style="margin:10px 2px">${L.length} narudžbina · ukupno ${din(sum)} din bez PDV (bez otkazanih)</div>` : '');
@@ -2246,8 +2250,13 @@ async function ordUvoz() {
   if (st !== 'novo' && st !== 'preuzet') { toast('Narudžbina je u međuvremenu promenjena (' + ((ORD_ST[st] || [st])[0]) + ').'); render(); return; }
   if (st === 'preuzet' && (t.f.Preuzeo || '').toLowerCase() !== me()) { toast('Narudžbinu je preuzeo ' + nameOf(t.f.Preuzeo) + '.'); return; }
   const x = ordOf(t) || {};
-  if (!await askSure('Uvezi u BizniSoft', `<p><b>${esc(t.f.KupacNaziv || t.f.KupacSifra)}</b>${x.pj ? ' · poslovna jedinica ' + esc(x.pj) : ''}<br>${x.tip === 'PF' ? 'plaća odmah (PF)' : 'na valutu (OA)'} · ${(x.l || []).length} artikala · ${din(x.iznos)} din bez PDV</p><p>Program na serveru pravi <b>nepotvrđenu NK</b> na operatera <b>${esc(op)}</b>. Cene, rabat i akcije računa BizniSoft; ako se razlikuju od cena u narudžbini, videćeš to ovde.</p><p>NK posle proveri i potvrdi u BizniSoft-u.</p>`, 'Uvezi')) return;
-  const now = new Date().toISOString(); x.uvoz = { op, ko: me(), v: now };
+  let rab = 'PF';
+  if (x.tip !== 'PF') {
+    rab = await askChoice('Koji rabat ide na ovu otpremnicu?', [['OA', 'Rabat za plaćanje na valutu (OA)' + (!x.brzo ? ' · predlog komercijaliste' : ''), 'kupac plaća u roku valute'], ['PF', 'Rabat za brzo plaćanje (PF)' + (x.brzo ? ' · predlog komercijaliste' : ''), 'kupac plaća odmah, a dokument je otpremnica']]);
+    if (!rab) return;
+  }
+  if (!await askSure('Uvezi u BizniSoft', `<p><b>${esc(t.f.KupacNaziv || t.f.KupacSifra)}</b>${x.pj ? ' · poslovna jedinica ' + esc(x.pj) : ''}<br>${x.tip === 'PF' ? 'profaktura (PF)' : 'otpremnica (OA)'} · rabat ${rab === 'PF' ? 'za brzo plaćanje (PF)' : 'na valutu (OA)'} · ${(x.l || []).length} artikala · ${din(x.iznos)} din bez PDV</p><p>Program na serveru pravi <b>nepotvrđenu NK</b> na operatera <b>${esc(op)}</b>. Cene, rabat i akcije računa BizniSoft; ako se razlikuju od cena u narudžbini, videćeš to ovde.</p><p>NK posle proveri i potvrdi u BizniSoft-u.</p>`, 'Uvezi')) return;
+  const now = new Date().toISOString(); x.uvoz = { op, ko: me(), v: now, rab };
   const fx = { Status: 'uvoz', Izmene: JSON.stringify(x) };
   if (st === 'novo') { fx.Preuzeo = me(); fx.Preuzeto = now; }
   xSet('tik', t, fx); await flush(); toast('Poslato na uvoz. NK stiže za najviše minut.'); render();
@@ -2265,7 +2274,7 @@ async function ordCancel(t) {
 const ordOf = t => { try { const x = JSON.parse(t.f.Izmene || '{}'); return x && x.l ? x : null; } catch (e) { return null; } };
 function ordTikHtml(t) {
   const x = ordOf(t); if (!x) return '';
-  return `<div class="card"><div class="s">${x.tip === 'PF' ? 'Plaća odmah · profaktura (PF)' : 'Na valutu · otpremnica (OA)'} · šifra kupca u BS: <b>${esc(x.kupac)}</b>${x.pj ? ` · poslovna jedinica <b>${esc(x.pj)}</b>` : ''}</div>
+  return `<div class="card"><div class="s">${x.tip === 'PF' ? 'Profaktura (PF)' : x.brzo ? 'Otpremnica (OA) · <b>plaća odmah</b> (predlog: rabat za brzo plaćanje)' : 'Otpremnica (OA) · plaća na valutu'}${x.uvoz && x.uvoz.rab ? ' · rabat ' + esc(x.uvoz.rab) + ' (operater)' : ''} · šifra kupca u BS: <b>${esc(x.kupac)}</b>${x.pj ? ` · poslovna jedinica <b>${esc(x.pj)}</b>` : ''}</div>
     <table class="tbl"><tr><th>Artikal</th><th>Kol.</th><th>Cena</th><th>Rab.</th><th>Iznos</th></tr>${x.l.map(r => `<tr><td>${esc(r[1])}<div class="s">${esc(r[0])}${r[6] ? ' · ' + esc(r[6]) : ''}</div></td><td>${qfmt(r[2])}</td><td>${din(r[3])}</td><td>${r[4] ? qfmt(r[4]) + '%' : ''}</td><td>${din(r[5])}</td></tr>`).join('')}
     <tr><td colspan="4"><b>Ukupno bez PDV</b></td><td><b>${din(x.iznos)}</b></td></tr></table>${x.nap ? `<p><b>Napomena:</b> ${esc(x.nap)}</p>` : ''}${x.dop ? `<p class="s">➕ Dopuna uz narudžbinu od ${fmtDate(x.dop.v)} ${hhmm(x.dop.v)}${x.dop.nk ? ' · ' + esc(x.dop.nk) : ''} <button class="lnk" data-a="tiket" data-v="${esc(x.dop.id)}">otvori ›</button></p>` : ''}${(x.hist || []).length ? `<p class="s">✏️ ${x.hist.map(h => `${esc(h.sta)} ${fmtDate(h.v)} ${hhmm(h.v)}`).join(' · ')}</p>` : ''}${x.uvoz ? `<p class="s">⇪ Uvoz u BS: ${esc(nameOf(x.uvoz.ko))} · ${fmtDate(x.uvoz.v)} ${hhmm(x.uvoz.v)} · operater ${esc(x.uvoz.op)}</p>` : ''}${x.uvozRez && (x.uvozRez.razlike || []).length ? `<div class="card warnc"><b>Cene u BizniSoft-u se razlikuju:</b><table class="tbl"><tr><th>Artikal</th><th>Aplikacija</th><th>BizniSoft</th></tr>${x.uvozRez.razlike.map(r => `<tr><td>${esc(r.n || r.s)}</td><td>${din(r.app)}</td><td><b>${din(r.bs)}</b></td></tr>`).join('')}</table><div class="s">neto cena po jedinici, bez PDV</div></div>` : ''}${x.uvozRez && x.uvozRez.greska ? `<div class="card warnc"><b>Uvoz nije uspeo:</b> ${esc(x.uvozRez.greska)}</div>` : ''}</div>`;
 }
