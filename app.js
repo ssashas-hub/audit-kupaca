@@ -481,7 +481,7 @@ function bar(title, back) {
 function saveDraft() { if (S.visit && S.d && S.view === 'audit' && S.cur && S.cur.id === S.visit.id) { S.visit.draft = { d: S.d, step: S.step }; saveDay(); } }
 function render() {
   saveDraft(); if (S.visit) visitItem();
-  let v = { narudzba: vNarudzba, tiketi: vTiketi, tiket: vTiket, poruke: vPoruke, thread: vThread, nedelja: vNedelja, mapa: vMapa, pin: vPin, aktivnost: vAktivnost, nadzor: vNadzor, admin: vAdmin, danas: vDanas, vise: vVise, beleska: vBeleska, tereni: vTereni, kupci: vKupci, kartica: vKartica, audit: vAudit, novi: vNovi, login: vLogin, kraj: vKraj, krajposete: vKrajPosete }[S.view] || vTereni;
+  let v = { narudzbine: vNarudzbine, ordpick: vOrdPick, narudzba: vNarudzba, tiketi: vTiketi, tiket: vTiket, poruke: vPoruke, thread: vThread, nedelja: vNedelja, mapa: vMapa, pin: vPin, aktivnost: vAktivnost, nadzor: vNadzor, admin: vAdmin, danas: vDanas, vise: vVise, beleska: vBeleska, tereni: vTereni, kupci: vKupci, kartica: vKartica, audit: vAudit, novi: vNovi, login: vLogin, kraj: vKraj, krajposete: vKrajPosete }[S.view] || vTereni;
   if (S.view !== 'login' && isKom()) { if (dayOpenOld() && !(S.visit && sameDay(S.visit.start))) v = vJuce; else if (!dayOn() && !(S.visit && sameDay(S.visit.start))) v = vDan; }
   $app.innerHTML = (DEMO ? '<div class="demo">Probni režim – izmišljeni kupci, ništa se ne šalje</div>' : '') + v();
   document.body.classList.toggle('tabs-on', !!document.querySelector('.tabs'));
@@ -680,7 +680,8 @@ async function visitEnd() {
 }
 function tabs(on) {
   const n = unreadCount(), P = modOn('por') ? [['poruke', '💬', 'Poruke', n]] : [], TK = modOn('tik') ? [['tiketi', '🎫', 'Tiketi', tikNew()]] : [];
-  const T = isKom() ? [['danas', '☀', 'Danas'], ['tereni', '☰', 'Kupci'], ...P, ['vise', '⋯', 'Više']]
+  const N = modOn('nar') && modOn('tik') ? [['narudzbine', '🛒', 'Narudžbine', ordList().filter(t => myOrd(t) && t.f.Status === 'nacrt').length || undefined]] : [];
+  const T = isKom() ? [['danas', '☀', 'Danas'], ['tereni', '☰', 'Kupci'], ...N, ...P, ['vise', '⋯', 'Više']]
     : isAdmin() ? [['aktivnost', '⚡', 'Aktivnost'], ['nadzor', '📊', 'Nadzor'], ['nedelja', '📅', 'Plan'], ...P, ...TK, ['tereni', '☰', 'Kupci'], ['admin', '⚙', 'Admin'], ['vise', '⋯', 'Više']]
     : [['aktivnost', '⚡', 'Aktivnost'], ['nedelja', '📅', 'Plan'], ...P, ...TK, ['tereni', '☰', 'Kupci'], ['vise', '⋯', 'Više']];
   return `<nav class="tabs">${T.map(([k, i, nm, c]) => `<button class="${on === k ? 'on' : ''}" data-a="tab" data-v="${k}"><span>${i}</span>${nm}${c !== undefined ? `<b class="tb">${c || ''}</b>` : ''}</button>`).join('')}</nav>`;
@@ -752,7 +753,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 24.11.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -940,6 +941,7 @@ function vKartica() {
     </div>`}
     ${(() => { const P = S.X.plan.filter(p => p.f.Title === String(f.Title) && p.f.Status === 'planiran' && p.f.Datum >= ymd()).sort((a, b) => a.f.Datum.localeCompare(b.f.Datum)); return P.length ? `<div class="s" style="margin:6px 2px">📅 U planu: ${P.map(p => dLabel(p.f.Datum) + (p.f.Korisnik !== me() ? ' (' + esc(nameOf(p.f.Korisnik)) + ')' : '')).join(', ')}</div>` : ''; })()}
     ${isHub(it) ? '' : modOn('pot') ? `<div class="potrow"><span class="s">Potencijal</span>${[1, 2, 3, 4, 5].map(v => `<button class="${num(f.PotencijalOcena) === v ? 'on' : ''}" data-a="pot" data-v="${v}">${v}</button>`).join('')}</div>` : ''}
+    ${modOn('nar') && modOn('tik') && !isHub(it) ? (() => { const O = ordList().filter(t => t.f.KupacSifra === String(f.Title) && (t.f.Status !== 'nacrt' || myOrd(t)) && t.f.Status !== 'otkazan').sort((a, b) => String(b.f.Vreme).localeCompare(String(a.f.Vreme))).slice(0, 5); return O.length ? `<div class="sech"><span>Narudžbine</span></div>${O.map(t => { const x = ordOf(t) || {}, st = ORD_ST[t.f.Status] || ['?', '']; return `<div class="row" data-a="ord1" data-v="${esc(t.id)}"><div class="grow"><div class="s">${fmtDate(t.f.Vreme)} ${hhmm(t.f.Vreme)} · ${(x.l || []).length} art · <b>${din(x.iznos)}</b> din${t.f.BSSifra ? ' · ' + esc(t.f.BSSifra) : ''}</div></div><div class="right"><span class="badge ${st[1]}">${st[0]}</span></div></div>`; }).join('')}` : ''; })() : ''}
     ${modOn('zad') ? (() => { const Z = custTasks(f.Title).sort((a, b) => (a.f.Status === 'urađen') - (b.f.Status === 'urađen') || num(a.f.Prioritet) - num(b.f.Prioritet)).slice(0, 8); return Z.length ? `<div class="sech"><span>Zadaci kod ovog kupca</span></div>${Z.map(z => taskHtml(z)).join('')}` : ''; })() : ''}
     ${modOn('konk') ? (() => { const K = S.X.konk.filter(k => k.f.KupacSifra === String(f.Title)).sort((a, b) => String(b.f.Vreme).localeCompare(String(a.f.Vreme)))[0]; return K ? `<div class="card" style="margin-top:8px"><b>Konkurencija</b> (${fmtDate(K.f.Vreme)}): ${esc(K.f.Konkurenti)}${K.f.Grupe ? ' · ' + esc(K.f.Grupe) : ''}${K.f.Cene ? ' · cene: ' + esc(K.f.Cene) : ''}${K.f.Uslovi ? ' · uslovi: ' + esc(K.f.Uslovi) : ''}${K.f.Napomena ? '<div class="s">' + esc(K.f.Napomena) + '</div>' : ''}</div>` : ''; })() : ''}
     ${isHub(it) ? '' : (() => { const d = dueOf(it), p = planOf(it); return `<div class="card plan"><b>Plan obilaska:</b> ${esc(p.label)}${d && !d.top ? ` · ${d.over > 0 ? '<b class="late">kasni ' + d.over + ' d</b>' : d.over === 0 ? '<b class="late">danas na redu</b>' : 'na redu za ' + (-d.over) + ' d'}` : d && d.never ? ' · nikad obiđen' : ''}${it.f.Obici ? ' · <span class="badge warn">obići</span>' : ''}</div>`; })()}
@@ -1158,6 +1160,14 @@ document.addEventListener('click', async e => {
     case 'oq': { const a = S.SY.artikli.art[v], cur = num(S.ord.q[v]); const st = el.dataset.k === 'tp' ? (a.tp || 1) : ordStep(a) * num(el.dataset.k); ordSetQ(v, cur + st); ordRefresh(); break; }
     case 'oclear': if (await askSure('Obriši narudžbinu', '<p>Brišu se sve količine iz ove narudžbine.</p>', 'Obriši')) { S.ord.q = {}; ordSave(); render(); } break;
     case 'osend': await ordSend(); break;
+    case 'osave': await ordStore(false); break;
+    case 'oedit': { const t = S.X.tik.find(x => x.id === v); if (t) { const st = await tikFresh(t); if (st === 'nacrt' || st === 'novo') await ordEdit(t, false); else { toast('Operater je u međuvremenu preuzeo narudžbinu. Možeš da je dopuniš.'); render(); } } break; }
+    case 'odop': { const t = S.X.tik.find(x => x.id === v); if (t) await ordEdit(t, true); break; }
+    case 'ootk': { const t = S.X.tik.find(x => x.id === v); if (t) await ordCancel(t); break; }
+    case 'onew': S.opq = ''; go('ordpick'); break;
+    case 'opick': { const it = S.items.find(x => String(x.id) === String(v)); if (it) openOrder(it, true); break; }
+    case 'onf': { const [kk, vv] = String(v).split(':'); S.onf[kk] = vv; rerender(); break; }
+    case 'ord1': { const t = S.X.tik.find(x => x.id === v); if (t && t.f.Status === 'nacrt' && myOrd(t)) await ordEdit(t, false); else { S.tikId = v; go('tiket'); } break; }
     case 'tiket': S.tikId = v; go('tiket'); break;
     case 'mojitik': S.tikF = 'svi'; go('tiketi'); break;
     case 'tikpre': await tikAct('pre'); break;
@@ -1232,6 +1242,9 @@ document.addEventListener('input', e => {
   const k = e.target.dataset.i; if (!k) return;
   if (k === 'pq') { S.pq = e.target.value; const y = scrollY; render(); const i = document.querySelector('[data-i=pq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } scrollTo(0, y); return; }
   if (k === 'msgtxt') { S.msgTxt = e.target.value; return; }
+  if (k === 'opq') { S.opq = e.target.value; const l = document.getElementById('oplist'); if (l) l.innerHTML = ordPickList(); return; }
+  if (k === 'onq') { S.onf.q = e.target.value; const l = document.getElementById('onlist'); if (l) l.innerHTML = ordListHtml(); return; }
+  if (k === 'onko') { S.onf.ko = e.target.value; rerender(); return; }
   if (k === 'ordq' && S.ord) { S.ord.s = e.target.value; if (S.ord.tab === 'korpa') S.ord.tab = 'sve'; ordSave(); ordRefresh(); return; }
   if (k === 'ordkat' && S.ord) { S.ord.kat = e.target.value; if (S.ord.tab !== 'sve') S.ord.tab = 'sve'; ordSave(); ordRefresh(); return; }
   if (k.startsWith('oq_') && S.ord) { ordSetQ(k.slice(3), e.target.value); const t = ordTotal(S.cur), f = document.querySelector('.foot .grow'); if (f) f.innerHTML = `<b>${din(t.sum)}</b><div class="s">${t.n} artikala · bez PDV</div>`; const b = document.querySelector('[data-a=osend]'); if (b) b.disabled = !t.n; return; }
@@ -1457,6 +1470,7 @@ function xAdd(k, fields) {
 }
 function xSet(k, it, fields) {
   if (TEST() && TF[k] && !isTestX(k, it.f)) { if (Date.now() - (S._xw || 0) > 4000) { S._xw = Date.now(); toast('Test režim: pravi podaci se ne menjaju.'); } return; }
+  if (TEST() && TF[k] && fields[TF[k]] !== undefined && !String(fields[TF[k]]).startsWith(TMARK)) fields = { ...fields, [TF[k]]: TMARK + ' ' + fields[TF[k]] };
   Object.assign(it.f, fields); saveX();
   queue({ type: 'x', k, act: 'patch', itemId: it.id, fields });
 }
@@ -1823,7 +1837,11 @@ function msgToTask(id) {
 }
 
 /* ---------- tiketi za BizniSoft ---------- */
-const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], resen: ['Rešen', 'ok'] };
+const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], resen: ['Rešen', 'ok'], otkazan: ['Otkazan', ''], nacrt: ['Nacrt', ''] };
+const ORD_ST = { nacrt: ['Nacrt', ''], novo: ['Poslata', 'warn'], preuzet: ['Preuzeta', 'brand'], resen: ['U BizniSoft-u', 'ok'], otkazan: ['Otkazana', ''] };
+const isOrd = t => t && t.f.Vrsta === 'narudzba';
+const myOrd = t => (t.f.Autor || '').toLowerCase() === meRead();
+const ordList = () => S.X.tik.filter(t => isOrd(t) && (TEST() || !isTestX('tik', t.f)));
 const tikRows = t => { try { const x = JSON.parse(t.f.Izmene || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } };
 const tikNew = () => modOn('tik') ? S.X.tik.filter(t => t.f.Status === 'novo' && (TEST() || !isTestX('tik', t.f))).length : 0;
 const daySet = s => new Set((Array.isArray(s) ? s : String(s || '').split(',')).map(x => norm(x)).filter(Boolean));
@@ -1888,11 +1906,13 @@ function tikCheck(t) {
 }
 function vTiketi() {
   const fl = S.tikF || 'otvoreni', mine = isKom();
-  let L = S.X.tik.filter(t => TEST() || !isTestX('tik', t.f)).sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
+  let L = S.X.tik.filter(t => t.f.Status !== 'nacrt' && (TEST() || !isTestX('tik', t.f))).sort((a, b) => String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
   if (mine) L = L.filter(t => (t.f.Autor || '').toLowerCase() === meRead() || (TEST() && isTestX('tik', t.f)));
-  const cnt = s => L.filter(t => s === 'otvoreni' ? t.f.Status !== 'resen' : t.f.Status === s).length;
-  const V = L.filter(t => fl === 'svi' ? true : fl === 'otvoreni' ? t.f.Status !== 'resen' : t.f.Status === fl);
+  const opn = t => t.f.Status !== 'resen' && t.f.Status !== 'otkazan';
+  const cnt = s => L.filter(t => s === 'otvoreni' ? opn(t) : t.f.Status === s).length;
+  const V = L.filter(t => fl === 'svi' ? true : fl === 'otvoreni' ? opn(t) : t.f.Status === fl);
   return bar(mine ? 'Moji tiketi' : 'Tiketi za BizniSoft', mine) + `<main class="main">
+    ${modOn('nar') && !mine ? '<button class="btn" style="width:100%;margin-bottom:10px" data-a="tab" data-v="narudzbine">🛒 Pregled narudžbina ›</button>' : ''}
     <div class="seg">${[['otvoreni', 'Otvoreni'], ['novo', 'Novi'], ['preuzet', 'Preuzeti'], ['resen', 'Rešeni'], ['svi', 'Svi']].map(([k, n]) => `<button class="${fl === k ? 'on' : ''}" data-a="tikf" data-v="${k}">${n}${k !== 'svi' ? ' · ' + cnt(k) : ''}</button>`).join('')}</div>
     ${V.map(t => { const s = TIK_ST[t.f.Status] || ['?', '']; return `<div class="row" data-a="tiket" data-v="${esc(t.id)}"><div class="grow"><div class="t ell">${esc(t.f.KupacNaziv || t.f.KupacSifra)}</div><div class="s ell">${esc(t.f.Title)}</div><div class="s">${esc(nameOf(t.f.Autor))} · ${dLabel(ymd(t.f.Vreme))} ${hhmm(t.f.Vreme)}${t.f.Preuzeo && t.f.Status === 'preuzet' ? ' · preuzeo ' + esc(nameOf(t.f.Preuzeo)) : ''}</div></div><div class="right"><span class="badge ${s[1]}">${s[0]}</span>${tikCheck(t)}</div></div>`; }).join('') || '<div class="empty">Nema tiketa u ovom prikazu.</div>'}
   </main>` + (mine ? '' : tabs('tiketi'));
@@ -1901,18 +1921,20 @@ function vTiket() {
   const t = S.X.tik.find(x => x.id === S.tikId); if (!t) return bar('Tiket', true) + '<main class="main"><div class="empty">Tiket nije pronađen.</div></main>';
   const f = t.f, s = TIK_ST[f.Status] || ['?', ''], it = itemBySifra(f.KupacSifra), mine = (f.Preuzeo || '').toLowerCase() === me(), can = !isKom() || isAdmin();
   const wait = (a, b) => { if (!a || !b) return ''; const m = Math.round((Date.parse(b) - Date.parse(a)) / 60000); return m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d'; };
-  return bar(f.Vrsta === 'novi' ? 'Tiket · nov kupac' : f.Vrsta === 'narudzba' ? 'Tiket · narudžbina' : f.Vrsta === 'provera' ? 'Tiket · provera' : 'Tiket · izmena', true) + `<main class="main">
+  const s2 = isOrd(t) ? (ORD_ST[f.Status] || s) : s;
+  return bar(f.Vrsta === 'novi' ? 'Tiket · nov kupac' : f.Vrsta === 'narudzba' ? (isKom() ? 'Narudžbina' : 'Tiket · narudžbina') : f.Vrsta === 'provera' ? 'Tiket · provera' : 'Tiket · izmena', true) + `<main class="main">
     <div class="t">${esc(f.KupacNaziv || f.KupacSifra)}</div><div class="s">šifra u aplikaciji: ${esc(f.KupacSifra)}${it && it.f.Centrala ? ` · poslovna jedinica ${esc(it.f.PJ)} centrale ${esc(it.f.Centrala)}` : ''}</div>
     ${it ? `<button class="lnk" data-a="kupac" data-v="${esc(it.id)}">› Otvori karticu kupca</button>` : ''}
     ${f.Vrsta === 'narudzba' ? ordTikHtml(t) : f.Vrsta === 'provera' ? `<div class="card"><table class="tbl">${tikRows(t).map(r => `<tr><td><b>${esc(r[0])}</b></td><td style="white-space:pre-wrap">${esc(r[1] || '')}</td></tr>`).join('')}</table></div>` : `<div class="card"><table class="tbl"><tr><th>Polje</th><th>U BizniSoft-u</th><th>Treba da bude</th></tr>${tikRows(t).map(r => `<tr><td><b>${esc(r[0])}</b></td><td class="s">${esc(r[1] || '—')}</td><td>${esc(r[2] || '')}</td></tr>`).join('')}</table></div>`}
-    <div class="card"><dl class="kv"><dt>Status</dt><dd><span class="badge ${s[1]}">${s[0]}</span> ${tikCheck(t)}</dd>
+    <div class="card"><dl class="kv"><dt>Status</dt><dd><span class="badge ${s2[1]}">${s2[0]}</span> ${tikCheck(t)}</dd>
       <dt>Napravio</dt><dd>${esc(nameOf(f.Autor))} · ${fmtDate(f.Vreme)} ${hhmm(f.Vreme)}</dd>
       ${f.Preuzeo ? `<dt>Preuzeo</dt><dd>${esc(nameOf(f.Preuzeo))} · ${fmtDate(f.Preuzeto)} ${hhmm(f.Preuzeto)} <span class="s">(čekao ${wait(f.Vreme, f.Preuzeto)})</span></dd>` : ''}
       ${f.Resio ? `<dt>Rešio</dt><dd>${esc(nameOf(f.Resio))} · ${fmtDate(f.Reseno)} ${hhmm(f.Reseno)} <span class="s">(rešavanje ${wait(f.Preuzeto || f.Vreme, f.Reseno)})</span></dd>` : ''}
       ${f.BSSifra ? `<dt>${f.Vrsta === 'narudzba' ? 'Broj NK' : 'Šifra u BS'}</dt><dd>${esc(f.BSSifra)}</dd>` : ''}
       ${f.Komentar ? `<dt>Komentar</dt><dd>${esc(f.Komentar)}</dd>` : ''}</dl></div>
-    <button class="btn" style="width:100%" data-a="tikaut">💬 Piši autoru (${esc(nameOf(f.Autor))})</button>
-  </main>${can && f.Status !== 'resen' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? '<button class="btn pri" data-a="tikpre">Preuzmi</button>' : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>`}</div></div>` : ''}`;
+    ${isOrd(t) && myOrd(t) ? `<div class="row2" style="display:flex;gap:8px;margin-bottom:10px">${f.Status === 'nacrt' || f.Status === 'novo' ? `<button class="btn pri" style="flex:2" data-a="oedit" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? '✏️ Nastavi nacrt' : '✏️ Ispravi'}</button><button class="btn" style="flex:1" data-a="ootk" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? 'Obriši' : 'Otkaži'}</button>` : f.Status !== 'otkazan' ? `<button class="btn pri" style="flex:1" data-a="odop" data-v="${esc(t.id)}">➕ Dopuni narudžbinu</button>` : ''}</div>` : ''}
+    ${f.Status === 'nacrt' ? '' : `<button class="btn" style="width:100%" data-a="tikaut">💬 ${myOrd(t) && !isKom() ? 'Piši' : 'Piši autoru (' + esc(nameOf(f.Autor)) + ')'}</button>`}
+  </main>${can && f.Status !== 'resen' && f.Status !== 'otkazan' && f.Status !== 'nacrt' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? '<button class="btn pri" data-a="tikpre">Preuzmi</button>' : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>`}</div></div>` : ''}`;
 }
 async function tikAct(a) {
   const t = S.X.tik.find(x => x.id === S.tikId); if (!t) return;
@@ -1984,12 +2006,36 @@ function priceFor(kup, pj, sifra, tip) {
 function ordKup(it) { return { k: Number(bsKey(it)), pj: it.f.Centrala ? num(it.f.PJ) : 0 }; }
 function ordLoad() { try { return JSON.parse(localStorage.getItem(LS_ORD) || '{}'); } catch (e) { return {}; } }
 function ordSave() { const all = ordLoad(); if (S.ord) { if (Object.keys(S.ord.q).length || S.ord.tip) all[S.ord.id] = S.ord; else delete all[S.ord.id]; } try { localStorage.setItem(LS_ORD, JSON.stringify(all)); } catch (e) { } }
-function openOrder(it) {
+function openOrder(it, replace) {
   if (isHub(it)) { toast('Narudžbina se pravi na poslovnu jedinicu, ne na centralu.'); return; }
   if (!S.SY.artikli) { toast('Artikli još nisu stigli iz BizniSoft-a. Osveži podatke kad bude mreže.'); return; }
   if (!bsKey(it)) { toast('Kupac još nema BizniSoft šifru. Narudžbina se pravi kada bude unet u BizniSoft.'); return; }
-  S.ord = ordLoad()[it.id] || { id: it.id, tip: '', q: {}, s: '', kat: '', tab: 'obicno' };
-  S.cur = it; go('narudzba');
+  S.ord = ordLoad()[it.id] || null;
+  if (!S.ord) { const dr = ordList().filter(t => t.f.Status === 'nacrt' && myOrd(t) && t.f.KupacSifra === String(it.f.Title)).sort((a, b) => String(b.f.Vreme).localeCompare(String(a.f.Vreme)))[0]; if (dr) S.ord = ordFromTik(it, dr); }
+  if (!S.ord) S.ord = { id: it.id, tip: '', q: {}, s: '', kat: '', tab: 'obicno' };
+  S.cur = it;
+  if (replace) { history.replaceState(navState('narudzba'), ''); go('narudzba', false); } else go('narudzba');
+}
+// narudžbina iz tiketa (nacrt ili poslata, za ispravku)
+function ordFromTik(it, t) {
+  const x = ordOf(t) || { l: [] }, q = {}; x.l.forEach(r => { q[String(r[0])] = num(r[2]); });
+  return { id: it.id, tip: x.tip || '', q, s: '', kat: '', tab: 'korpa', tid: t.id, nap: x.nap || '', dop: x.dop || null, hist: x.hist || [] };
+}
+async function ordEdit(t, dopuna) {
+  const it = itemBySifra(t.f.KupacSifra); if (!it) { toast('Kupac nije pronađen u aplikaciji.'); return; }
+  if (!S.SY.artikli) { toast('Artikli još nisu stigli iz BizniSoft-a.'); return; }
+  const loc = ordLoad()[it.id];
+  if (loc && Object.keys(loc.q || {}).length && loc.tid !== t.id && !dopuna && !await askSure('Započeta narudžbina', `<p>Za ovog kupca već postoji započeta narudžbina u telefonu (${Object.keys(loc.q).length} artikala). Ona se zamenjuje ovom.</p>`, 'Zameni')) return;
+  if (dopuna) S.ord = (loc && !loc.tid) ? loc : { id: it.id, tip: (ordOf(t) || {}).tip || '', q: {}, s: '', kat: '', tab: 'obicno' };
+  else S.ord = ordFromTik(it, t);
+  if (dopuna) { S.ord.dop = { id: t.id, title: t.f.Title, nk: t.f.BSSifra || '', v: t.f.Vreme }; delete S.ord.tid; }
+  ordSave(); S.cur = it; go('narudzba');
+}
+// trenutni status sa SharePoint-a (da ispravka ne pregazi narudžbinu koju je operater upravo preuzeo)
+async function tikFresh(t) {
+  if (DEMO || String(t.id).startsWith('tmp') || !navigator.onLine) return t.f.Status;
+  try { await resolveX(); const r = await g('/sites/' + S.site + '/lists/' + S.XL.tik + '/items/' + t.id + '?$expand=fields($select=Status,Preuzeo,Preuzeto,BSSifra,Resio,Reseno)'); ['Status', 'Preuzeo', 'Preuzeto', 'BSSifra', 'Resio', 'Reseno'].forEach(k => { if (r.fields[k] !== undefined) t.f[k] = r.fields[k]; }); saveX(); } catch (e) { }
+  return t.f.Status;
 }
 function ordUsual(it) {
   const st = S.SY.stavke, L = st && st.k[bsKey(it)]; if (!L) return [];
@@ -2071,15 +2117,18 @@ function vNarudzba() {
   }
   const t = ordTotal(it), kc = Object.keys(o.q).filter(s => num(o.q[s]) > 0).length;
   const zg = S.SY.zalihe ? S.SY.zalihe.gen : null;
-  return bar('Narudžbina · ' + (o.tip === 'PF' ? 'plaća odmah' : 'na valutu'), true) + `<main class="main">
+  const tk = o.tid ? S.X.tik.find(x => x.id === o.tid) : null, ed = tk && tk.f.Status === 'novo';
+  return bar((ed ? 'Ispravka · ' : o.dop ? 'Dopuna · ' : 'Narudžbina · ') + (o.tip === 'PF' ? 'plaća odmah' : 'na valutu'), true) + `<main class="main">
     <div class="t ell">${esc(it.f.field_1 || it.f.Title)}</div>
+    ${ed ? `<div class="card warnc">✏️ Ispravljaš narudžbinu poslatu ${fmtDate(tk.f.Vreme)} u ${hhmm(tk.f.Vreme)}. Operater je još nije preuzeo.</div>` : tk && tk.f.Status === 'nacrt' ? `<div class="s">📝 Nacrt sačuvan ${fmtDate(tk.f.Vreme)} ${hhmm(tk.f.Vreme)}</div>` : ''}
+    ${o.dop ? `<div class="card">➕ Dopuna uz narudžbinu od ${fmtDate(o.dop.v)} ${hhmm(o.dop.v)}${o.dop.nk ? ' · ' + esc(o.dop.nk) : ''}</div>` : ''}
     ${w.length ? `<div class="card warnc">${w.join('<br>')}</div>` : ''}
     <div class="seg">${[['obicno', `Obično · ${us.length}`], ['top', 'Najprodavaniji'], ['stop', `Kupovao, ne kupuje · ${OS.stop.length}`], ['prep', 'Preporuka'], ['sve', 'Svi artikli'], ['korpa', `Korpa · ${kc}`]].map(([v, n]) => `<button class="${o.tab === v ? 'on' : ''}" data-a="otab" data-v="${v}">${n}</button>`).join('')}</div>
     ${o.tab !== 'korpa' ? `<div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="ordq" placeholder="Naziv, šifra ili katalog" value="${esc(o.s || '')}"></div>
     <select class="dinp" data-i="ordkat"><option value="">Svi katalozi</option>${X.kats.map(c => `<option ${o.kat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>` : ''}
     <div id="olist">${list.join('') || '<div class="empty">Nema artikala za prikaz.</div>'}</div>
     <p class="s">Cene su bez PDV-a. Konačnu cenu računa BizniSoft pri unosu.${zg ? ` Stanje magacina 400 od ${fmtDate(zg)} ${hhmm(zg)}.` : ''} <button class="lnk" data-a="otipch">Promeni način plaćanja</button></p>
-  </main><div class="foot"><div class="in"><div class="grow"><b>${din(t.sum)}</b><div class="s">${t.n} artikala · bez PDV</div></div><button class="btn" data-a="oclear">Obriši</button><button class="btn pri" data-a="osend" ${t.n ? '' : 'disabled'}>Pošalji</button></div></div>`;
+  </main><div class="foot"><div class="in"><div class="grow"><b>${din(t.sum)}</b><div class="s">${t.n} artikala · bez PDV</div></div><button class="btn" data-a="oclear" title="Obriši količine">🗑</button>${ed ? '' : `<button class="btn" data-a="osave" ${t.n ? '' : 'disabled'}>Sačuvaj</button>`}<button class="btn pri" data-a="osend" ${t.n ? '' : 'disabled'}>${ed ? 'Pošalji ispravku' : 'Pošalji'}</button></div></div>`;
 }
 function ordSetQ(s, v) {
   v = Math.max(0, Math.round(num(v) * 1000) / 1000);
@@ -2091,27 +2140,113 @@ function ordRefresh() {
   render(); scrollTo(0, y);
   if (f) { const i = document.querySelector(`[data-i="${f}"]`); if (i) { i.focus(); try { i.setSelectionRange(i.value.length, i.value.length); } catch (e) { } } }
 }
-async function ordSend() {
+async function ordSend() { return ordStore(true); }
+async function ordStore(send) {
   const V0 = S.view;
   const it = S.cur, o = S.ord, k = ordKup(it), A = S.SY.artikli;
   const L = Object.entries(o.q).filter(([, q]) => num(q) > 0).map(([s, q]) => { const p = priceFor(k.k, k.pj, s, o.tip) || {}; return [s, (A.art[s] || {}).n || s, num(q), Math.round((p.cena || 0) * 100) / 100, p.rab || 0, Math.round((p.neto || 0) * num(q) * 100) / 100, p.akc || '']; });
   if (!L.length) return;
-  const sum = L.reduce((a, x) => a + x[5], 0), w = ordWarn(it);
-  const low = L.filter(x => { const z = S.SY.zalihe && S.SY.zalihe.k[x[0]]; return z && x[2] > num(z.f); });
-  if (!await askSure('Pošalji narudžbinu', `<p><b>${esc(it.f.field_1 || it.f.Title)}</b><br>${o.tip === 'PF' ? 'plaća odmah (PF)' : 'na valutu (OA)'} · ${L.length} artikala · <b>${din(sum)} din</b> bez PDV</p>${w.length ? `<p class="late">${w.join('<br>')}</p>` : ''}${low.length ? `<p class="late">Nema dovoljno na stanju: ${low.map(x => esc(x[1])).join(', ')}</p>` : ''}<p>Narudžbina ide operateru kao tiket i unosi se u BizniSoft.</p>`, 'Pošalji')) return;
-  const nap = await askText('Napomena uz narudžbinu (nije obavezno)', 'npr. isporuka u petak, pozvati pre dostave', '');
-  if (nap === null) return;
-  tikAdd({ Title: `Narudžbina · ${L.length} art · ${din(sum)} din`, Vrsta: 'narudzba', KupacSifra: String(it.f.Title), KupacNaziv: it.f.field_1 || '', Izmene: JSON.stringify({ tip: o.tip, kupac: k.k, pj: k.pj, l: L, iznos: Math.round(sum * 100) / 100, nap: String(nap || '').trim() }), Autor: me(), Vreme: new Date().toISOString(), Status: 'novo' });
-  await logEvent('NARUDŽBINA', null, it, { Napomena: `${o.tip} · ${L.length} art · ${din(sum)} din${nap ? ' · ' + String(nap).trim() : ''}` });
-  S.ord.q = {}; S.ord.tip = ''; ordSave(); S.ord = null;
-  toast('Narudžbina je poslata.'); backFrom(V0);
+  const sum = L.reduce((a, x) => a + x[5], 0), w = ordWarn(it), now = new Date().toISOString();
+  let t = o.tid ? S.X.tik.find(x => x.id === o.tid) : null;
+  let st = t ? await tikFresh(t) : '';
+  let dop = o.dop || null, note = '';
+  if (t && (st === 'preuzet' || st === 'resen')) { dop = { id: t.id, title: t.f.Title, nk: t.f.BSSifra || '', v: t.f.Vreme }; note = `Operater ${nameOf(t.f.Preuzeo)} je već preuzeo narudžbinu, pa se ovo šalje kao <b>dopuna</b> uz nju.`; t = null; st = ''; }
+  if (t && st === 'otkazan') { t = null; st = ''; }
+  const edit = t && st === 'novo';
+  if (send) {
+    const low = L.filter(x => { const z = S.SY.zalihe && S.SY.zalihe.k[x[0]]; return z && x[2] > num(z.f); });
+    const head = edit ? 'Pošalji ispravku' : dop ? 'Pošalji dopunu' : 'Pošalji narudžbinu';
+    if (!await askSure(head, `${note ? `<p class="late">${note}</p>` : ''}<p><b>${esc(it.f.field_1 || it.f.Title)}</b><br>${o.tip === 'PF' ? 'plaća odmah (PF)' : 'na valutu (OA)'} · ${L.length} artikala · <b>${din(sum)} din</b> bez PDV</p>${dop ? `<p>Dopuna uz: ${esc(dop.title)}${dop.nk ? ' · ' + esc(dop.nk) : ''}</p>` : ''}${w.length ? `<p class="late">${w.join('<br>')}</p>` : ''}${low.length ? `<p class="late">Nema dovoljno na stanju: ${low.map(x => esc(x[1])).join(', ')}</p>` : ''}<p>${edit ? 'Ista narudžbina se menja, a operater dobija obaveštenje o ispravci.' : 'Narudžbina ide operateru kao tiket.'}</p>`, 'Pošalji')) return;
+  } else if (note) toast('Narudžbina je već preuzeta: čuva se kao nacrt dopune.');
+  let nap = o.nap || '';
+  if (send) { const r = await askText('Napomena uz narudžbinu (nije obavezno)', 'npr. isporuka u petak, pozvati pre dostave', nap); if (r === null) return; nap = String(r || '').trim(); }
+  const hist = (o.hist || []).slice();
+  if (edit) hist.push({ v: now, ko: me(), sta: 'ispravka' });
+  const pay = { tip: o.tip, kupac: k.k, pj: k.pj, l: L, iznos: Math.round(sum * 100) / 100, nap };
+  if (dop) pay.dop = dop; if (hist.length) pay.hist = hist;
+  const base = { Title: `${dop ? 'Dopuna' : 'Narudžbina'} · ${L.length} art · ${din(sum)} din`, Vrsta: 'narudzba', KupacSifra: String(it.f.Title), KupacNaziv: it.f.field_1 || '', Izmene: JSON.stringify(pay) };
+  let tid;
+  if (t) {
+    const fx = { ...base };
+    if (st === 'nacrt') { fx.Status = send ? 'novo' : 'nacrt'; if (send) fx.Vreme = now; }
+    xSet('tik', t, fx); tid = t.id;
+    if (send && st === 'nacrt') tikNotify({ ...t.f });
+    if (edit && !TEST()) { const who = opPrimary(); if (who && who !== me()) notifyTeams(who, `✏️ Narudžbina ispravljena · ${base.KupacNaziv || base.KupacSifra} · ${base.Title}. Još nije preuzeta, otvori Tiketi.`).catch(e => console.warn(e)); }
+  } else {
+    const fx = { ...base, Autor: me(), Vreme: now, Status: send ? 'novo' : 'nacrt' };
+    if (send) tikAdd(fx); else xAdd('tik', fx);
+  }
+  if (send) await logEvent('NARUDŽBINA', null, it, { Napomena: `${edit ? 'ispravka · ' : dop ? 'dopuna · ' : ''}${o.tip} · ${L.length} art · ${din(sum)} din${nap ? ' · ' + nap : ''}` });
+  S.ord.q = {}; S.ord.tip = ''; delete S.ord.tid; delete S.ord.dop; ordSave(); S.ord = null;
+  toast(send ? (edit ? 'Ispravka je poslata.' : dop ? 'Dopuna je poslata.' : 'Narudžbina je poslata.') : 'Narudžbina je sačuvana kao nacrt. Nađeš je u Narudžbinama.'); backFrom(V0);
+}
+/* ---------- ekran Narudžbine ---------- */
+const ONF_ST = [['otv', 'Otvorene'], ['nacrt', 'Nacrti'], ['novo', 'Poslate'], ['preuzet', 'Preuzete'], ['resen', 'U BizniSoft-u'], ['otkazan', 'Otkazane'], ['sve', 'Sve']];
+const ONF_PER = [['1', 'Danas'], ['7', '7 dana'], ['30', '30 dana'], ['90', '3 meseca'], ['0', 'Sve']];
+function ordFiltered(ignoreSt) {
+  const F = S.onf, q = norm(F.q || ''), op = !isKom();
+  let L = ordList().filter(t => t.f.Status !== 'nacrt' || myOrd(t));
+  if (!op || F.ko === 'moje') L = L.filter(myOrd); else if (F.ko) L = L.filter(t => (t.f.Autor || '').toLowerCase() === F.ko);
+  if (num(F.per) > 0) { const od = ymd(new Date(Date.now() - (num(F.per) - 1) * 864e5)); L = L.filter(t => t.f.Status === 'nacrt' || ymd(t.f.Vreme) >= od); }
+  if (q) L = L.filter(t => norm([t.f.KupacNaziv, t.f.KupacSifra, t.f.BSSifra].join(' ')).includes(q));
+  if (!ignoreSt) L = L.filter(t => F.st === 'sve' ? true : F.st === 'otv' ? ['nacrt', 'novo', 'preuzet'].includes(t.f.Status) : t.f.Status === F.st);
+  return L.sort((a, b) => (b.f.Status === 'nacrt') - (a.f.Status === 'nacrt') || String(b.f.Vreme || '').localeCompare(String(a.f.Vreme || '')));
+}
+function ordListHtml() {
+  const L = ordFiltered(); let sum = 0;
+  const rows = L.map(t => { const x = ordOf(t) || {}, st = ORD_ST[t.f.Status] || ['?', '']; if (t.f.Status !== 'otkazan') sum += num(x.iznos);
+    return `<div class="row" data-a="ord1" data-v="${esc(t.id)}"><div class="grow"><div class="t ell">${esc(t.f.KupacNaziv || t.f.KupacSifra)}</div>
+      <div class="s ell">${x.dop ? '➕ dopuna · ' : ''}${(x.l || []).length} art · <b>${din(x.iznos)}</b> din · ${x.tip === 'PF' ? 'PF' : 'OA'}${(x.hist || []).length ? ' · ✏️ ispravljena' : ''}</div>
+      <div class="s">${!isKom() ? esc(nameOf(t.f.Autor)) + ' · ' : ''}${dLabel(ymd(t.f.Vreme))} ${hhmm(t.f.Vreme)}${t.f.Preuzeo && t.f.Status !== 'novo' ? ' · ' + esc(nameOf(t.f.Preuzeo)) : ''}${t.f.BSSifra ? ' · ' + esc(t.f.BSSifra) : ''}</div></div>
+      <div class="right"><span class="badge ${st[1]}">${st[0]}</span>${t.f.Status === 'resen' ? tikCheck(t) : ''}</div></div>`; });
+  return (rows.join('') || '<div class="empty">Nema narudžbina u ovom prikazu.</div>') + (L.length ? `<div class="s" style="margin:10px 2px">${L.length} narudžbina · ukupno ${din(sum)} din bez PDV (bez otkazanih)</div>` : '');
+}
+function vNarudzbine() {
+  const F = S.onf || (S.onf = { st: 'otv', per: '30', q: '', ko: isKom() ? '' : '' }), op = !isKom();
+  const all = ordFiltered(true), cnt = k => all.filter(t => k === 'sve' ? true : k === 'otv' ? ['nacrt', 'novo', 'preuzet'].includes(t.f.Status) : t.f.Status === k).length;
+  const autori = [...new Set(ordList().map(t => (t.f.Autor || '').toLowerCase()).filter(Boolean))];
+  return bar('Narudžbine', op) + `<main class="main">
+    <button class="btn pri" style="width:100%;margin-bottom:10px" data-a="onew">＋ Nova narudžbina</button>
+    <div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="onq" placeholder="Kupac, šifra ili broj NK" value="${esc(F.q || '')}"></div>
+    ${op ? `<select class="dinp" data-i="onko"><option value="">Svi komercijalisti i operateri</option><option value="moje" ${F.ko === 'moje' ? 'selected' : ''}>Moje</option>${autori.map(a => `<option value="${esc(a)}" ${F.ko === a ? 'selected' : ''}>${esc(nameOf(a))}</option>`).join('')}</select>` : ''}
+    <div class="seg">${ONF_ST.map(([k, n]) => `<button class="${F.st === k ? 'on' : ''}" data-a="onf" data-v="st:${k}">${n} · ${cnt(k)}</button>`).join('')}</div>
+    <div class="seg">${ONF_PER.map(([k, n]) => `<button class="${String(F.per) === k ? 'on' : ''}" data-a="onf" data-v="per:${k}">${n}</button>`).join('')}</div>
+    <div id="onlist">${ordListHtml()}</div>
+  </main>` + (op ? '' : tabs('narudzbine'));
+}
+function ordPickList() {
+  const q = norm(S.opq || ''), ok = it => !isHub(it) && bsKey(it) && cv(it.f.StatusNovi) !== 'zatvoren';
+  const row = (it, why) => `<div class="row" data-a="opick" data-v="${esc(it.id)}"><div class="grow"><div class="t ell">${esc(it.f.field_1 || it.f.Title)}</div><div class="s ell">${esc(it.f.Title)}${it.f.field_4 ? ' · ' + esc(it.f.field_4) : ''}${why ? ' · ' + why : ''}</div></div><div class="right">${ordLoad()[it.id] && Object.keys(ordLoad()[it.id].q || {}).length ? '<span class="badge warn">započeta</span>' : ''}›</div></div>`;
+  if (q) { const L = S.items.filter(it => ok(it) && norm([it.f.Title, it.f.field_1, it.f.field_2, it.f.field_4].join(' ')).includes(q)); return L.slice(0, 40).map(it => row(it)).join('') + (L.length > 40 ? `<div class="s" style="margin:8px 2px">Prikazano 40 od ${L.length}. Suzi pretragu.</div>` : '') || '<div class="empty">Nema kupca za ovu pretragu.</div>'; }
+  const seen = new Set(), out = [], push = (it, why, h) => { if (!it || !ok(it) || seen.has(it.id)) return; seen.add(it.id); out.push([h, row(it, why)]); };
+  Object.keys(ordLoad()).forEach(id => push(S.items.find(x => String(x.id) === String(id)), 'započeta narudžbina', 'Započete'));
+  ((S.day && S.day.visits) || []).slice().reverse().forEach(v => push(S.items.find(x => String(x.id) === String(v.id)), 'posećen danas', 'Danas'));
+  if (modOn('plan')) planOfDay(ymd()).forEach(p => push(itemBySifra(p.f.Title), 'u planu za danas', 'Danas'));
+  ordList().filter(myOrd).sort((a, b) => String(b.f.Vreme).localeCompare(String(a.f.Vreme))).slice(0, 30).forEach(t => push(itemBySifra(t.f.KupacSifra), 'naručivao ' + dLabel(ymd(t.f.Vreme)), 'Nedavno'));
+  let h = '', last = ''; out.slice(0, 40).forEach(([g, r]) => { if (g !== last) { h += `<div class="sh" style="margin-top:12px">${g}</div>`; last = g; } h += r; });
+  return h || '<div class="empty">Upiši naziv ili šifru kupca.</div>';
+}
+function vOrdPick() {
+  return bar('Nova narudžbina', true) + `<main class="main">
+    <div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="opq" placeholder="Naziv, šifra, PIB ili mesto kupca" value="${esc(S.opq || '')}" autofocus></div>
+    <div id="oplist">${ordPickList()}</div></main>`;
+}
+async function ordCancel(t) {
+  const st = await tikFresh(t);
+  if (st !== 'nacrt' && st !== 'novo') { toast('Narudžbina je već preuzeta i ne može da se otkaže iz aplikacije. Piši operateru.'); render(); return; }
+  if (!await askSure(st === 'nacrt' ? 'Obriši nacrt' : 'Otkaži narudžbinu', st === 'nacrt' ? '<p>Nacrt se briše iz spiska narudžbina.</p>' : '<p>Narudžbina se otkazuje i operater dobija obaveštenje.</p>', st === 'nacrt' ? 'Obriši' : 'Otkaži')) return;
+  xSet('tik', t, { Status: 'otkazan', Komentar: (st === 'nacrt' ? 'nacrt obrisan' : 'otkazao ' + nameOf(me())) + ' · ' + fmtDate(new Date().toISOString()) + ' ' + hhmm(new Date().toISOString()) });
+  if (st === 'novo' && !TEST()) { const who = opPrimary(); if (who && who !== me()) notifyTeams(who, `❌ Narudžbina otkazana · ${t.f.KupacNaziv || t.f.KupacSifra} · ${t.f.Title}`).catch(e => console.warn(e)); }
+  const it = itemBySifra(t.f.KupacSifra), loc = it && ordLoad()[it.id];
+  if (loc && loc.tid === t.id) { const all = ordLoad(); delete all[it.id]; localStorage.setItem(LS_ORD, JSON.stringify(all)); }
+  toast(st === 'nacrt' ? 'Nacrt je obrisan.' : 'Narudžbina je otkazana.'); render();
 }
 const ordOf = t => { try { const x = JSON.parse(t.f.Izmene || '{}'); return x && x.l ? x : null; } catch (e) { return null; } };
 function ordTikHtml(t) {
   const x = ordOf(t); if (!x) return '';
   return `<div class="card"><div class="s">${x.tip === 'PF' ? 'Plaća odmah · profaktura (PF)' : 'Na valutu · otpremnica (OA)'} · šifra kupca u BS: <b>${esc(x.kupac)}</b>${x.pj ? ` · poslovna jedinica <b>${esc(x.pj)}</b>` : ''}</div>
     <table class="tbl"><tr><th>Artikal</th><th>Kol.</th><th>Cena</th><th>Rab.</th><th>Iznos</th></tr>${x.l.map(r => `<tr><td>${esc(r[1])}<div class="s">${esc(r[0])}${r[6] ? ' · ' + esc(r[6]) : ''}</div></td><td>${qfmt(r[2])}</td><td>${din(r[3])}</td><td>${r[4] ? qfmt(r[4]) + '%' : ''}</td><td>${din(r[5])}</td></tr>`).join('')}
-    <tr><td colspan="4"><b>Ukupno bez PDV</b></td><td><b>${din(x.iznos)}</b></td></tr></table>${x.nap ? `<p><b>Napomena:</b> ${esc(x.nap)}</p>` : ''}</div>`;
+    <tr><td colspan="4"><b>Ukupno bez PDV</b></td><td><b>${din(x.iznos)}</b></td></tr></table>${x.nap ? `<p><b>Napomena:</b> ${esc(x.nap)}</p>` : ''}${x.dop ? `<p class="s">➕ Dopuna uz narudžbinu od ${fmtDate(x.dop.v)} ${hhmm(x.dop.v)}${x.dop.nk ? ' · ' + esc(x.dop.nk) : ''} <button class="lnk" data-a="tiket" data-v="${esc(x.dop.id)}">otvori ›</button></p>` : ''}${(x.hist || []).length ? `<p class="s">✏️ ${x.hist.map(h => `${esc(h.sta)} ${fmtDate(h.v)} ${hhmm(h.v)}`).join(' · ')}</p>` : ''}</div>`;
 }
 function ordCheck(t) {
   const x = ordOf(t), nk = String(t.f.BSSifra || '').trim().toUpperCase(); if (!x || !nk || !S.SY.dokumenta) return '';

@@ -258,3 +258,11 @@ body.desk .tabs button{max-width:150px}
 .thint{position:fixed;left:12px;right:12px;bottom:84px;z-index:90;background:#2e1065;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;line-height:1.4;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:560px;margin:0 auto}
 .thint b{display:block;margin-bottom:4px}
 .thint .s{color:#ddd6fe;margin-top:4px}
+/* narudžbina na telefonu: bez pomeranja levo-desno (iPhone uvećava stranicu kad je slovo u polju manje od 16 px) */
+#app{overflow-x:clip}
+.orow .grow{min-width:0;overflow-wrap:anywhere}
+.orow .t{word-break:break-word}
+.qty input{font-size:16px}
+@media (max-width:700px){input,select,textarea{font-size:16px}}
+.foot .in .btn{white-space:nowrap}
+.foot .grow{min-width:0}
