@@ -753,7 +753,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 2</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 3</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -2002,8 +2002,8 @@ function priceFor(kup, pj, sifra, tip) {
     U.sort((a, b) => ((b.k ? 8 : 0) + (b.a ? 4 : b.aa ? 2 : 0) + (b.d ? 1 : 0)) - ((a.k ? 8 : 0) + (a.a ? 4 : a.aa ? 2 : 0) + (a.d ? 1 : 0)));
     return U.length ? [U[0].r, U[0].k ? 'lični rabat' : 'rabat kategorije'] : ki.r ? [ki.r, 'rabat kupca'] : [0, ''];
   };
-  // akcijska cena: BizniSoft na nju primenjuje i rabat kupca (izmereno 01.12.2026, NK400013663)
-  if (fx.length) { const [ur] = usl(); return { base, cena: fx[0].c, rab: ur, neto: fx[0].c * (1 - ur / 100), akc: fx[0].n || 'akcija' }; }
+  // akcijska cena je konačna: bez rabata kupca (provereno na ~150 stavki pravih NK i kod vlasnika, 01.12.2026)
+  if (fx.length) return { base, cena: fx[0].c, rab: 0, neto: fx[0].c, akc: fx[0].n || 'akcija' };
   const ar = ak.filter(x => x.r > 0 && !(x.c > 0)).sort((a, b) => (!!b.k - !!a.k) || (!!b.a - !!a.a));
   let rab = 0, izvor = '';
   if (ar.length) { rab = ar[0].r; izvor = ar[0].n || 'akcija'; }
@@ -2107,7 +2107,7 @@ function vNarudzba() {
       <div class="sh" style="margin-top:12px">Kako kupac plaća ovu narudžbinu?</div>
       <button class="big-act" style="width:100%;margin-bottom:10px" data-a="otip" data-v="OA"><span>📄</span>Na valutu (otpremnica) · rabat ${qfmt(r('OA'))}%</button>
       <button class="big-act" style="width:100%" data-a="otip" data-v="PF"><span>💵</span>Plaća odmah (profaktura) · rabat ${qfmt(r('PF'))}%</button>
-      <p class="s">Rabat je iz uslova u BizniSoft-u i važi i na akcijsku cenu.</p>
+      <p class="s">Rabat je iz uslova u BizniSoft-u. Na artiklima sa akcijskom cenom nema rabata.</p>
     </main>`;
   }
   const us = ordUsual(it), qn = norm(o.s || '');
