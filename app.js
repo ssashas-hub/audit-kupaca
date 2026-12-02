@@ -753,7 +753,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 01.12.2026 · 6</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1137,6 +1137,7 @@ document.addEventListener('click', async e => {
     case 'fintoggle': S.finOpen = !S.finOpen; rerender(); break;
     case 'pjtoggle': S.pjOpen = !S.pjOpen; rerender(); break;
     case 'pjimport': await pjImport(); break;
+    case 'kupimport': await kupImport(); break;
     case 'sttoggle': S.stOpen = !S.stOpen; rerender(); break;
     case 'pday': { let d = v; if (v === 'cal') d = await askDate('Izaberi dan za plan', S.pday && S.pday !== ymd() ? S.pday : addDays(ymd(), 2)); if (d) { S.pday = d; S.selMode = false; S.sel = new Set(); render(); } break; }
     case 'pup': planMove(v, -1); break;
@@ -1414,6 +1415,26 @@ async function pjRecalcTeren(dry) {
   if (!dry) saveItems(); return out;
 }
 window.pjRecalcTeren = pjRecalcTeren;
+// novi kupci iz BizniSoft-a: svaki aktivan kupac iz veleprodaje (atribut 1), koji nije zatvoren (13) i nema ga u aplikaciji
+function kupMissing() {
+  const K = S.SY.kupci; if (!K) return [];
+  const have = new Set(S.items.map(x => String(x.f.Title)));
+  return K.kupci.filter(k => String(k.akt) === '1' && (k.atr || []).map(String).includes('1') && !(k.atr || []).map(String).includes('13') && !have.has(String(k.s)));
+}
+function kupTeren(k) { const g = (k.atr || []).map(num).filter(x => x > 1100 && x < 2000 && x % 100).sort((a, b) => b - a)[0]; return (g && terenCode(g)) || pbrTeren(k.pbr, 5) || (norm(k.mesto) && terenFor(k.mesto, null, true)) || pbrTeren(k.pbr, 3) || null; }
+async function kupImport(silent) {
+  const M = kupMissing(); if (!M.length) { if (!silent) toast('Nema novih kupaca u BizniSoft-u.'); return 0; }
+  if (!silent && !await askSure('Novi kupci', `<p>Dodati <b>${M.length}</b> kupaca iz BizniSoft-a (aktivni, kupac iz veleprodaje) u aplikaciju?</p><p class="s">${M.slice(0, 12).map(k => esc(k.s + ' ' + k.n)).join('<br>')}${M.length > 12 ? '<br>…' : ''}</p>`, 'Dodaj')) return 0;
+  for (const k of M) {
+    const fields = { Title: String(k.s), field_1: k.n || '', field_2: k.pib || '', field_3: k.adr || '', field_4: k.mesto || '', field_5: k.tel || '', field_6: k.mail || '', field_7: k.kon || '', field_11: 'KUPAC AKTIVAN' };
+    const t = kupTeren(k); if (t) fields.AuditTeren = t;
+    const it = { id: 'tmp' + Date.now() + Math.random().toString(36).slice(2, 6), f: { ...fields } };
+    S.items.push(it); await queue({ type: 'create', tmp: it.id, fields });
+  }
+  saveItems(); if (!silent) { toast(`Dodato ${M.length} kupaca. Šalje se na SharePoint…`); render(); }
+  return M.length;
+}
+window.kupMissing = kupMissing;
 async function pjImport(silent) {
   const M = pjMissing(); if (!M.length) { if (!silent) toast('Nema novih poslovnih jedinica.'); return; }
   if (!silent && !await askSure('Poslovne jedinice', `<p>Dodati <b>${M.length}</b> poslovnih jedinica iz BizniSoft-a u listu kupaca? Svaka dobija svoju ličnu kartu, plan i posete; finansije ostaju na centrali.</p>`, 'Dodaj')) return;
@@ -1545,6 +1566,7 @@ const DEF_SET = {
   vrsteOdsustva: ['godišnji odmor', 'bolovanje', 'slobodan dan', 'službeno drugde', 'ostalo'],
   predlogBroj: 12,
   izvestajMejl: false,
+  kupAuto: true, // automatsko dodavanje novih kupaca iz BizniSoft-a: tip 1 (VP) i aktivan u BS (vlasnik 02.12.2026)
   nkUvoz: false,
   bsOperateri: {}, // nalog → BizniSoft operater za uvoz NK (dopuna stalnog spiska BS_OP) // dugme „Uvezi u BizniSoft“ se pali kad program na serveru proradi
  // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
@@ -2505,6 +2527,7 @@ function vAdmin() {
       return `<div class="card" style="overflow:auto"><table class="tbl"><tr><th>Skup</th><th>Na koliko minuta</th><th>Poslednje osvežavanje</th><th>Rezultat</th></tr>${Object.keys(N).map(k => { const x = st && st.skupovi && st.skupovi[k]; return `<tr><td>${N[k]}</td><td><input class="dinp" style="width:90px;margin:0" type="number" min="0" data-sync="${k}" value="${esc(sy[k])}"></td><td>${x ? fmtDate(x.last) + ' ' + hhmm(x.last) : '—'}</td><td class="${x && !x.ok ? 'late' : ''}">${x ? esc(x.poruka || '') : '—'}</td></tr>`; }).join('')}</table>
       <p class="s">0 = isključeno · 1440 = jednom noću. Radno vreme za češće osvežavanje: od <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="od" value="${esc(sy.od)}"> do <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="do" value="${esc(sy.do)}"> h, noćno osvežavanje u <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="nocu" value="${esc(sy.nocu)}"> h. Program na serveru čita ova podešavanja na svakih 5 minuta.${st ? ' Server: ' + esc(st.server || '') + ', poslednji rad ' + fmtDate(st.gen) + ' ' + hhmm(st.gen) : ''}</p></div>`; })()}
     <h2>Kontrola cena NK</h2>${kontrolaHtml()}
+    <h2>Kupci iz BizniSoft-a</h2>${(() => { const m = kupMissing().length; return `<div class="card">Aplikacija sama dodaje svakog aktivnog kupca iz veleprodaje (atribut 1) koji nije zatvoren. ${m ? `Čeka dodavanje: <b>${m}</b> <button class="btn" data-a="kupimport">Dodaj sada</button>` : 'Svi su dodati.'}</div>`; })()}
     <h2>Poslovne jedinice</h2>${(() => { const K = S.SY.kupci, n = S.items.filter(isPJ).length, m = pjMissing().length; return `<div class="card">U BizniSoft-u: <b>${K ? K.pj.length : '—'}</b> jedinica · u aplikaciji: <b>${n}</b>${m ? ` · nove za dodavanje: <b>${m}</b> <button class="btn" data-a="pjimport">Dodaj nove</button>` : ''}<p class="s">Dodaju se samo jedinice kupaca koji su u aplikaciji. Svaka jedinica ima svoju ličnu kartu, plan i posete; finansije ostaju na centrali.</p></div>`; })()}
     <h2>Šabloni poruka i zadataka</h2><p class="s">Jedan šablon po redu.</p>
     <div class="agrid"><div><div class="sh">Call centar → Petar</div>${ta('sab.op2kom', sab.op2kom.join('\n'))}</div><div><div class="sh">Petar → call centar</div>${ta('sab.kom2op', sab.kom2op.join('\n'))}</div><div><div class="sh">Petar → magacin</div>${ta('sab.kom2mag', sab.kom2mag.join('\n'))}</div><div><div class="sh">Odgovori dodirom</div>${ta('sab.odgovori', sab.odgovori.join('\n'))}</div></div>
@@ -2579,7 +2602,7 @@ async function refresh(manual) {
     try { await fetchAllX(); } catch (e) { console.warn('x', e); }
     try { await syncFetch(); } catch (e) { console.warn('sync', e); }
     // nove poslovne jedinice iz BizniSoft-a dodaje admin ili operater (ne komercijalista), samo kad ništa ne čeka na slanje
-    try { if (!TEST() && (isAdmin() || role() === 'op') && !tmp.length && !pend.some(o => o.type === 'create')) { await pjImport(true); if (S.items.some(x => String(x.id).startsWith('tmp'))) flush(); } } catch (e) { console.warn('pj', e); }
+    try { if (!TEST() && (isAdmin() || role() === 'op') && !tmp.length && !pend.some(o => o.type === 'create')) { if (getSet('kupAuto')) await kupImport(true); await pjImport(true); if (S.items.some(x => String(x.id).startsWith('tmp'))) flush(); } } catch (e) { console.warn('pj', e); }
     // ponovo primeni izmene koje još čekaju
     pend.filter(o => o.type === 'patch').forEach(o => { const it = S.items.find(x => x.id === o.itemId); if (it) Object.keys(o.fields).forEach(k => { if (!k.includes('@')) it.f[k] = o.fields[k]; }); });
     if (S.cur) S.cur = S.items.find(x => x.id === S.cur.id) || S.cur;
