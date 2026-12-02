@@ -754,7 +754,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 2</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 3</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1214,6 +1214,7 @@ document.addEventListener('click', async e => {
     case 'tikpre': await tikAct('pre'); break;
     case 'tikvrati': await tikAct('vrati'); break;
     case 'tikres': await tikAct('res'); break;
+    case 'atrupis': await atrUpis(); break;
     case 'tikaut': { const t = S.X.tik.find(x => x.id === S.tikId); if (t) { S.toWho = isKom() ? 'op' : 'kom'; openThread(t.f.KupacSifra || '', `Tiket „${t.f.Title}”: `); } break; }
     case 'towho': S.toWho = v; S.msgTxt = (document.querySelector('[data-i=msgtxt]') || {}).value || ''; rerender(); break;
     case 'sendtpl': { const inp = document.querySelector('[data-i=msgtxt]'); const cur = inp ? inp.value.trim() : ''; sendMsg(cur && /…$/.test(v) ? v.replace(/…$/, ' ') + cur : v); break; }
@@ -1623,6 +1624,7 @@ const DEF_SET = {
   izvestajMejl: false,
   kupAuto: true, // automatsko dodavanje novih kupaca iz BizniSoft-a: tip 1 (VP) i aktivan u BS (vlasnik 02.12.2026)
   nkUvoz: false,
+  atrUpis: false, // dugme „Upiši u BizniSoft“ na tiketima izmene (atributi kupca preko programa na serveru)
   bsOperateri: {}, // nalog → BizniSoft operater za uvoz NK (dopuna stalnog spiska BS_OP) // dugme „Uvezi u BizniSoft“ se pali kad program na serveru proradi
  // dnevni izveštaj mejlom isključen (20.11.): dovoljan je pregled u adminu
   izdvojeno: [],
@@ -1919,7 +1921,40 @@ function msgToTask(id) {
 }
 
 /* ---------- tiketi za BizniSoft ---------- */
-const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], resen: ['Rešen', 'ok'], otkazan: ['Otkazan', ''], nacrt: ['Nacrt', ''] };
+const TIK_ST = { novo: ['Novo', 'warn'], preuzet: ['Preuzet', 'brand'], upis: ['Upis u BS…', 'brand'], resen: ['Rešen', 'ok'], otkazan: ['Otkazan', ''], nacrt: ['Nacrt', ''] };
+// atributi kupca koje program na serveru upisuje iz tiketa izmene (opseg šifara grupe u BizniSoft-u); isto računa i program (nk-uvoz.ps1)
+const ATR_GR = { 'Status': [11, 15], 'Segment': [501, 530], 'Pravac': [1100, 1999], 'Dani razvoza': [611, 634], 'Dani poziva': [711, 745] };
+function atrPlan(t) {
+  const A = (S.SY.kupci && S.SY.kupci.atributi) || {}, k = String(t.f.KupacSifra || ''), out = [];
+  const NA = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
+  const kod = (nm, lo, hi) => { const n = NA(nm); const e = Object.entries(A).find(([c, v]) => +c >= lo && +c <= hi && NA(v) === n); return e ? +e[0] : null; };
+  const lst = (p, v) => p.startsWith('Dani') ? String(v || '').split(',').map(x => x.trim()).filter(Boolean) : (String(v || '').trim() ? [String(v).trim()] : []);
+  if (!/^\d+$/.test(k)) return tikRows(t).map(r => ({ p: r[0], ok: false, why: 'poslovna jedinica ili nov kupac – rešava se ručno' }));
+  tikRows(t).forEach(r => {
+    const p = r[0], g = ATR_GR[p]; let nv = r[2];
+    if (!g) return out.push({ p, ok: false, why: 'nije atribut – ručno' });
+    if (p === 'Status') { const s = NA(nv); if (/^(KUPAC )?AKTIVAN$/.test(s)) nv = 'KUPAC AKTIVAN'; else if (/^(KUPAC )?NEAKTIVAN$/.test(s)) nv = 'KUPAC NEAKTIVAN'; else return out.push({ p, ok: false, why: /ZATVOREN/.test(s) ? 'zatvaranje kupca ima i druge korake – ručno' : `„${nv}“ ne postoji u BizniSoft-u – ručno` }); }
+    const c = lst(p, nv).map(x => [x, kod(x, g[0], g[1])]), bad = c.find(x => x[1] === null);
+    if (bad) return out.push({ p, ok: false, why: `nema atributa „${bad[0]}“ – ručno` });
+    let codes = c.map(x => x[1]);
+    if (p === 'Pravac') codes = [...new Set(codes.flatMap(x => [x, Math.floor(x / 100) * 100].concat(x % 10 ? [Math.floor(x / 10) * 10] : [])))].filter(x => A[x]);
+    out.push({ p, ok: true, from: r[1] || '—', to: codes.map(x => `${A[x]} (${x})`).join(', ') });
+  });
+  return out;
+}
+async function atrUpis() {
+  const t = S.X.tik.find(x => x.id === S.tikId); if (!t || t.f.Vrsta !== 'izmena') return;
+  const op = bsOpOf(me()); if (!op) { toast('Tvoj nalog nema podešenog BizniSoft operatera (Admin → Podešavanja).'); return; }
+  await tikFresh(t);
+  if (!['novo', 'preuzet'].includes(t.f.Status)) { toast('Tiket je u međuvremenu promenjen (' + ((TIK_ST[t.f.Status] || [t.f.Status])[0]) + ').'); render(); return; }
+  if (t.f.Status === 'preuzet' && (t.f.Preuzeo || '').toLowerCase() !== me()) { toast('Tiket je preuzeo ' + nameOf(t.f.Preuzeo) + '.'); return; }
+  const P = atrPlan(t), ok = P.filter(x => x.ok), no = P.filter(x => !x.ok);
+  if (!ok.length) { toast('Na ovom tiketu nema ništa što program može da upiše. Reši ga ručno.'); return; }
+  if (!await askSure('Upiši u BizniSoft', `<p>Program na serveru upisuje u BizniSoft (najviše minut), kao operater <b>${esc(op)}</b>:</p><ul>${ok.map(x => `<li><b>${esc(x.p)}:</b> ${esc(x.from)} → <b>${esc(x.to)}</b></li>`).join('')}</ul>${no.length ? `<p>Ostaje za ručno:</p><ul>${no.map(x => `<li><b>${esc(x.p)}:</b> ${esc(x.why)}</li>`).join('')}</ul>` : ''}<p class="s">Ako je u BizniSoft-u u međuvremenu neko promenio isto polje, program to polje ne dira i javlja na tiketu.</p>`, 'Upiši')) return;
+  const now = new Date().toISOString(), fx = { Status: 'upis', Komentar: 'upis|' + op };
+  if (t.f.Status === 'novo') { fx.Preuzeo = me(); fx.Preuzeto = now; }
+  xSet('tik', t, fx); flush(); render(); toast('Poslato programu na serveru. Rezultat stiže za najviše minut.');
+}
 const ORD_ST = { nacrt: ['Nacrt', ''], novo: ['Poslata', 'warn'], preuzet: ['Preuzeta', 'brand'], uvoz: ['Uvozi se u BS…', 'brand'], resen: ['U BizniSoft-u', 'ok'], otkazan: ['Otkazana', ''] };
 // BizniSoft operater za uvoz NK (nalog → operater u BS)
 const BS_OP = { 'goca@ekolineks.onmicrosoft.com': 'GORDANA', 'tamara@ekolineks.onmicrosoft.com': 'TAMARA' };
@@ -2007,6 +2042,7 @@ function vTiket() {
   const f = t.f, s = TIK_ST[f.Status] || ['?', ''], it = itemBySifra(f.KupacSifra), mine = (f.Preuzeo || '').toLowerCase() === me(), can = !isKom() || isAdmin();
   const wait = (a, b) => { if (!a || !b) return ''; const m = Math.round((Date.parse(b) - Date.parse(a)) / 60000); return m < 60 ? m + ' min' : m < 1440 ? Math.round(m / 60) + ' h' : Math.round(m / 1440) + ' d'; };
   const s2 = isOrd(t) ? (ORD_ST[f.Status] || s) : s;
+  const atrBtn = f.Vrsta === 'izmena' && getSet('atrUpis') && atrPlan(t).some(x => x.ok);
   return bar(f.Vrsta === 'novi' ? 'Tiket · nov kupac' : f.Vrsta === 'narudzba' ? (isKom() ? 'Narudžbina' : 'Tiket · narudžbina') : f.Vrsta === 'provera' ? 'Tiket · provera' : 'Tiket · izmena', true) + `<main class="main">
     <div class="t">${esc(f.KupacNaziv || f.KupacSifra)}</div><div class="s">šifra u aplikaciji: ${esc(f.KupacSifra)}${it && it.f.Centrala ? ` · poslovna jedinica ${esc(it.f.PJ)} centrale ${esc(it.f.Centrala)}` : ''}</div>
     ${it ? `<button class="lnk" data-a="kupac" data-v="${esc(it.id)}">› Otvori karticu kupca</button>` : ''}
@@ -2016,10 +2052,10 @@ function vTiket() {
       ${f.Preuzeo ? `<dt>Preuzeo</dt><dd>${esc(nameOf(f.Preuzeo))} · ${fmtDate(f.Preuzeto)} ${hhmm(f.Preuzeto)} <span class="s">(čekao ${wait(f.Vreme, f.Preuzeto)})</span></dd>` : ''}
       ${f.Resio ? `<dt>Rešio</dt><dd>${esc(nameOf(f.Resio))} · ${fmtDate(f.Reseno)} ${hhmm(f.Reseno)} <span class="s">(rešavanje ${wait(f.Preuzeto || f.Vreme, f.Reseno)})</span></dd>` : ''}
       ${f.BSSifra ? `<dt>${f.Vrsta === 'narudzba' ? 'Broj NK' : 'Šifra u BS'}</dt><dd>${esc(f.BSSifra)}</dd>` : ''}
-      ${f.Komentar ? `<dt>Komentar</dt><dd>${esc(f.Komentar)}</dd>` : ''}</dl></div>
+      ${f.Komentar && !/^upis\|/.test(f.Komentar) ? `<dt>Komentar</dt><dd>${esc(f.Komentar)}</dd>` : ''}</dl></div>
     ${isOrd(t) && myOrd(t) ? `<div class="row2" style="display:flex;gap:8px;margin-bottom:10px">${f.Status === 'nacrt' || f.Status === 'novo' ? `<button class="btn pri" style="flex:2" data-a="oedit" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? '✏️ Nastavi nacrt' : '✏️ Ispravi'}</button><button class="btn" style="flex:1" data-a="ootk" data-v="${esc(t.id)}">${f.Status === 'nacrt' ? 'Obriši' : 'Otkaži'}</button>` : f.Status !== 'otkazan' ? `<button class="btn pri" style="flex:1" data-a="odop" data-v="${esc(t.id)}">➕ Dopuni narudžbinu</button>` : ''}</div>` : ''}
     ${f.Status === 'nacrt' ? '' : `<button class="btn" style="width:100%" data-a="tikaut">💬 ${myOrd(t) && !isKom() ? 'Piši' : 'Piši autoru (' + esc(nameOf(f.Autor)) + ')'}</button>`}
-  </main>${can && isOrd(t) && f.Status === 'uvoz' ? `<div class="foot"><div class="in"><span class="s grow">⏳ Program na serveru pravi NK (najviše minut). Osveži za rezultat.</span><button class="btn" data-a="refresh">Osveži</button></div></div>` : can && f.Status !== 'resen' && f.Status !== 'otkazan' && f.Status !== 'nacrt' && f.Status !== 'uvoz' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? `<button class="btn ${isOrd(t) ? '' : 'pri'}" data-a="tikpre">Preuzmi</button>${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button>' : ''}` : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button><button class="btn" data-a="tikres" title="NK uneta ručno">Rešeno</button>' : '<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>'}`}</div></div>` : ''}`;
+  </main>${can && ((isOrd(t) && f.Status === 'uvoz') || f.Status === 'upis') ? `<div class="foot"><div class="in"><span class="s grow">⏳ ${f.Status === 'upis' ? 'Program na serveru upisuje u BizniSoft' : 'Program na serveru pravi NK'} (najviše minut). Osveži za rezultat.</span><button class="btn" data-a="refresh">Osveži</button></div></div>` : can && f.Status !== 'resen' && f.Status !== 'otkazan' && f.Status !== 'nacrt' && f.Status !== 'uvoz' ? `<div class="foot"><div class="in">${f.Status === 'novo' ? `<button class="btn ${isOrd(t) ? '' : 'pri'}" data-a="tikpre">Preuzmi</button>${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button>' : atrBtn ? '<button class="btn pri" style="flex:2" data-a="atrupis">⇪ Upiši u BizniSoft</button>' : ''}` : `${mine ? '<button class="btn" data-a="tikvrati">Vrati</button>' : `<span class="s grow">Preuzeo ${esc(nameOf(f.Preuzeo))}</span>`}${isOrd(t) && getSet('nkUvoz') ? '<button class="btn pri" style="flex:2" data-a="ouvoz">⇪ Uvezi u BizniSoft</button><button class="btn" data-a="tikres" title="NK uneta ručno">Rešeno</button>' : atrBtn ? '<button class="btn pri" style="flex:2" data-a="atrupis">⇪ Upiši u BizniSoft</button><button class="btn" data-a="tikres" title="uneto ručno">Rešeno</button>' : '<button class="btn pri" style="flex:2" data-a="tikres">Rešeno</button>'}`}</div></div>` : ''}`;
 }
 async function tikAct(a) {
   const t = S.X.tik.find(x => x.id === S.tikId); if (!t) return;
