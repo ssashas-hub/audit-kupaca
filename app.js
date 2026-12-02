@@ -747,13 +747,14 @@ function vVise() {
   return bar('Više') + `<main class="main">
     <div class="card"><dl class="kv"><dt>Prijavljen</dt><dd>${esc(userName() || '—')}</dd><dt>Kupaca u telefonu</dt><dd>${S.items.length}</dd><dt>Čeka na slanje</dt><dd>${S.pending}${S.pending && !navigator.onLine ? ' (nema mreže)' : ''}</dd><dt>Radni dan</dt><dd>${S.day ? 'od ' + hhmm(S.day.start) + (S.day.end ? ' do ' + hhmm(S.day.end) : '') : '—'}</dd></dl></div>
     <button class="btn" style="width:100%;margin-top:12px" data-a="refresh">⟳ Osveži podatke</button>
+    ${DEMO ? '' : `<button class="btn" style="width:100%;margin-top:10px" data-a="bssync" ${S.bsWait ? 'disabled' : ''}>${S.bsWait ? '⏳ Server osvežava podatke iz BizniSoft-a…' : '⟳ Osveži iz BizniSoft-a sada'}</button><div class="s" style="margin:4px 2px">${S.SY.stanje && S.SY.stanje.gen ? 'Podaci iz BizniSoft-a od ' + fmtDate(S.SY.stanje.gen) + ' ' + hhmm(S.SY.stanje.gen) : ''}</div>`}
     ${isKom() ? '<button class="btn" style="width:100%;margin-top:10px" data-a="kraj">Kraj radnog dana</button>' : ''}
     ${isKom() && modOn('tik') ? `<button class="btn" style="width:100%;margin-top:10px" data-a="mojitik">🎫 Moji tiketi za BizniSoft · ${S.X.tik.filter(t => (t.f.Autor || '').toLowerCase() === me() && t.f.Status !== 'resen').length} otvorenih</button>` : ''}
     ${modOn('ods') && isKom() ? `<button class="btn" style="width:100%;margin-top:10px" data-a="newods">🏖 Prijavi odsustvo</button>${S.X.ods.filter(o => (o.f.Korisnik || '').toLowerCase() === me() && o.f.Do >= ymd()).map(o => `<div class="s" style="margin:6px 2px">${esc(o.f.Vrsta)} ${fmtDate(o.f.Od)}–${fmtDate(o.f.Do)} · ${esc(o.f.Status)}</div>`).join('')}` : ''}
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 2</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -864,10 +865,46 @@ function vTereni() {
   const td = S.items.filter(x => (x.f.DatumObilaska || '').slice(0, 10) === today()).length;
   return bar('Kupci') + `<main class="main">
     ${visitBanner()}
+    <input class="search" type="search" placeholder="Pretraži sve kupce: naziv, šifra, PIB, adresa, mesto…" value="${esc(S.tq || '')}" data-i="tq">
+    <div id="tlist">${S.tq && norm(S.tq) ? tqList() : `${bsSyncRow()}
     <div class="sum"><div class="kpi"><span class="s">Obrađeno</span><b>${all.done} / ${all.tot}</b></div><div class="kpi"><span class="s">Danas</span><b>${td}</b></div></div>
     <div class="row" data-a="teren" data-v="*"><div class="grow"><div class="t">Svi kupci</div><div class="s">${all.tot} kupaca · promet 2026: ${money(all.prom)}</div><div class="prog"><i style="width:${all.pct}%"></i></div></div><div class="right s">${all.pct}%</div></div>
-    ${keys.map(k => { const s = stats(groups[k]); return `<div class="row" data-a="teren" data-v="${esc(k)}"><div class="grow"><div class="t">${esc(k)}${k === 'Bez terena' ? ' <span class="badge warn">dodeliti</span>' : ''}</div><div class="s">${s.tot} kupaca · obrađeno ${s.done} · ${money(s.prom)}</div><div class="prog"><i style="width:${s.pct}%"></i></div></div><div class="right s">${s.done}/${s.tot}</div></div>`; }).join('')}
+    ${keys.map(k => { const s = stats(groups[k]); return `<div class="row" data-a="teren" data-v="${esc(k)}"><div class="grow"><div class="t">${esc(k)}${k === 'Bez terena' ? ' <span class="badge warn">dodeliti</span>' : ''}</div><div class="s">${s.tot} kupaca · obrađeno ${s.done} · ${money(s.prom)}</div><div class="prog"><i style="width:${s.pct}%"></i></div></div><div class="right s">${s.done}/${s.tot}</div></div>`; }).join('')}`}</div>
   </main><button class="fab" data-a="novi">＋ Nov kupac</button>` + tabs('tereni');
+}
+// opšta pretraga na ekranu Kupci: svi kupci i jedinice, bez obzira na teren
+function tqList() {
+  const q = norm(S.tq); if (!q) return '';
+  const L = S.items.filter(it => [it.f.Title, it.f.field_1, it.f.field_2, it.f.field_3, it.f.field_4, it.f.Centrala].some(x => norm(x).includes(q)));
+  L.sort((a, b) => (norm(b.f.field_1).startsWith(q) - norm(a.f.field_1).startsWith(q)) || (num(b.f.field_19) - num(a.f.field_19)));
+  return `<div class="sech"><span>Rezultati pretrage · ${L.length}</span></div>` + (L.length ? L.slice(0, 100).map(rowKupac).join('') + (L.length > 100 ? `<div class="empty">Prikazano 100 od ${L.length}. Suzi pretragu.</div>` : '') : '<div class="empty">Nema kupaca za tu pretragu.</div>');
+}
+// ručna sinhronizacija: zahtev serveru da odmah osveži podatke iz BizniSoft-a
+function bsSyncRow() {
+  if (DEMO) return '';
+  const st = S.SY.stanje, g = st && st.gen;
+  return `<div class="row" ${S.bsWait ? '' : 'data-a="bssync"'}><div class="grow"><div class="t">${S.bsWait ? '⏳ Server osvežava podatke iz BizniSoft-a…' : '⟳ Osveži iz BizniSoft-a sada'}</div><div class="s">${S.bsWait ? 'obično 1–2 minuta, možeš da radiš dalje' : g ? 'podaci iz BizniSoft-a od ' + fmtDate(g) + ' ' + hhmm(g) : 'podaci iz BizniSoft-a još nisu stigli'}</div></div></div>`;
+}
+async function bsSyncNow() {
+  if (DEMO) return;
+  if (!navigator.onLine) { toast('Nema mreže.'); return; }
+  if (S.bsWait) { toast('Zahtev je već poslat, server radi.'); return; }
+  const t = new Date().toISOString();
+  putSet('syncSada', { t, ko: me() }); S.bsWait = t; render();
+  try { await flush(); } catch (e) { }
+  toast('Zahtev poslat. Server osvežava podatke iz BizniSoft-a (1–2 min).');
+  const t0 = Date.now();
+  while (S.bsWait === t && Date.now() - t0 < 6 * 60000) {
+    await new Promise(r => setTimeout(r, 15000));
+    try { await syncFetch(); } catch (e) { console.warn('bssync', e); }
+    const sd = S.SY.stanje && S.SY.stanje.sada;
+    if (sd && sd.zahtev && sd.zahtev >= t) {
+      S.bsWait = null; toast('Podaci iz BizniSoft-a su osveženi.');
+      if (['tereni', 'kupci', 'kartica', 'vise', 'danas', 'aktivnost', 'nadzor', 'admin'].includes(S.view)) render();
+      return;
+    }
+  }
+  if (S.bsWait === t) { S.bsWait = null; toast('Server se još nije javio. Proveri za par minuta ili pokušaj ponovo.'); if (['tereni', 'vise'].includes(S.view)) render(); }
 }
 function inTeren() { return (norm(S.q) ? S.items : visItems()).filter(it => S.teren === '*' || terenOf(it) === S.teren); }
 function visitBanner() {
@@ -1138,6 +1175,7 @@ document.addEventListener('click', async e => {
     case 'pjtoggle': S.pjOpen = !S.pjOpen; rerender(); break;
     case 'pjimport': await pjImport(); break;
     case 'kupimport': await kupImport(); break;
+    case 'bssync': bsSyncNow(); break;
     case 'sttoggle': S.stOpen = !S.stOpen; rerender(); break;
     case 'pday': { let d = v; if (v === 'cal') d = await askDate('Izaberi dan za plan', S.pday && S.pday !== ymd() ? S.pday : addDays(ymd(), 2)); if (d) { S.pday = d; S.selMode = false; S.sel = new Set(); render(); } break; }
     case 'pup': planMove(v, -1); break;
@@ -1254,6 +1292,7 @@ document.addEventListener('input', e => {
   if (k === 'planuser') { S.planUser = e.target.value; render(); return; }
   if (k.startsWith('kdt_')) { const x = S.kd[k.slice(4)]; if (x) x.t = e.target.value; return; }
   if (k === 'dq') { S.dq = e.target.value; S.showAll = false; const l = document.getElementById('dlist'); if (l) l.innerHTML = danasList(); else { render(); const i = document.querySelector('[data-i=dq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } return; }
+  if (k === 'tq') { S.tq = e.target.value; const l = document.getElementById('tlist'); if (l) { if (norm(S.tq)) l.innerHTML = tqList(); else render(); } if (!norm(S.tq)) { const i = document.querySelector('[data-i=tq]'); if (i) i.focus(); } return; }
   if (k === 'q') { S.q = e.target.value; const l = document.getElementById('list'); if (l) l.innerHTML = kupciList().html; return; }
   if (k === 'optq') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#opts .opt').forEach(b => b.style.display = b.textContent.toLowerCase().includes(q) ? '' : 'none'); return; }
   if (k === 'photo' || k === 'nphoto') return;
@@ -1324,13 +1363,28 @@ async function syncFetch() {
     if (S.SYtag[n] === f.eTag && S.SY[n]) continue;
     const r = f['@microsoft.graph.downloadUrl'] ? await fetch(f['@microsoft.graph.downloadUrl']) : await fetch('https://graph.microsoft.com/v1.0/sites/' + S.site + '/drive/root:/Sinhronizacija/' + f.name + ':/content', { headers: { Authorization: 'Bearer ' + await token() } }); if (!r.ok) continue;
     const txt = await r.text();
-    try { S.SY[n] = JSON.parse(txt); S.SYtag[n] = f.eTag; if (c) await c.put('/sync/' + n + '.json', new Response(txt, { headers: { 'Content-Type': 'application/json' } })); } catch (e) { console.warn('sync', n, e); }
+    try { S.SY[n] = JSON.parse(txt); S.SYtag[n] = f.eTag; if (n === 'kupci') S.SY._kmap = null; if (c) await c.put('/sync/' + n + '.json', new Response(txt, { headers: { 'Content-Type': 'application/json' } })); } catch (e) { console.warn('sync', n, e); }
   }
   try { localStorage.setItem('ak_sytag_v1', JSON.stringify(S.SYtag)); } catch (e) { }
 }
 const bsKey = it => { const v = it && (it.f.Centrala || it.f.Title); const n = Number(v); return isNaN(n) ? '' : String(n); };
 const finOf = it => (S.SY.finansije && S.SY.finansije.k[bsKey(it)]) || null;
 const bsKupac = it => { const k = bsKey(it); if (!k || !S.SY.kupci) return null; if (!S.SY._kmap) { S.SY._kmap = {}; S.SY.kupci.kupci.forEach(x => S.SY._kmap[String(x.s)] = x); } return S.SY._kmap[k] || null; };
+// valuta: tabela rokoviplacanja (kupac/jedinica pre kategorije), inače rok iz kartice kupca
+function rokOf(it) {
+  const b = bsKupac(it); if (!b) return null;
+  const R0 = (S.SY.kupci && S.SY.kupci.rokovi) || [], k = Number(b.s), pj = it.f.Centrala ? num(it.f.PJ) : 0, A = new Set((b.atr || []).map(Number)), d = ymd();
+  const R = R0.filter(r => (!r.od || r.od <= d) && (!r.dd || r.dd >= d) && !r.a && !r.aa && (!r.k || r.k === k) && (!r.ka || A.has(r.ka)) && (!r.pj || r.pj === pj));
+  R.sort((x, y) => ((y.k ? 4 : 0) + (y.ka ? 2 : 0) + (y.pj ? 1 : 0)) - ((x.k ? 4 : 0) + (x.ka ? 2 : 0) + (x.pj ? 1 : 0)) || y.id - x.id);
+  if (R.length) return { d: R[0].r, src: R[0].k ? 'lični rok' : R[0].ka ? 'rok kategorije' : 'opšti rok' };
+  return num(b.rok) ? { d: num(b.rok), src: 'rok iz kartice kupca' } : null;
+}
+function valutaHtml(it, f) {
+  const r = rokOf(it), p = f && f.p !== null && f.p !== undefined ? f : null;
+  if (!r && !p) return '';
+  const late = p && r && p.p > r.d + 7;
+  return `<div class="s" style="margin-top:6px">Valuta: <b>${r ? r.d + ' d' : '—'}</b>${r ? ' (' + r.src + ')' : ''} · stvarno plaća za <b class="${late ? 'late' : ''}">${p ? p.p + ' d' : '—'}</b>${p ? ` (${p.pk > 0 ? p.pk + ' d posle valute' : 'u roku'}, prosek uplata u poslednja 3 meseca${p.pu ? ', ' + p.pu + ' uplata' : ''})` : ' (nema uplata u poslednja 3 meseca)'}</div>`;
+}
 function finFlag(it) {
   const f = finOf(it), b = bsKupac(it);
   if (b && String(b.blok) === '1') return '<span class="badge bad">blokiran</span>';
@@ -1344,10 +1398,11 @@ function finBlock(it) {
   const f = finOf(it), b = bsKupac(it), gen = S.SY.finansije && S.SY.finansije.gen;
   if (!S.SY.finansije) return '';
   const lim = b && Number(b.lim) > 0 ? Number(b.lim) : 0;
-  if (!f) return `<div class="card fin ok"><b>Finansije:</b> nema duga${b && String(b.blok) === '1' ? ' · <b class="late">BLOKIRAN</b>' : ''}<div class="s">stanje iz BizniSoft-a ${fmtDate(gen)} ${hhmm(gen)}</div></div>`;
+  if (!f) return `<div class="card fin ok"><b>Finansije:</b> nema duga${b && String(b.blok) === '1' ? ' · <b class="late">BLOKIRAN</b>' : ''}${valutaHtml(it, null)}<div class="s">stanje iz BizniSoft-a ${fmtDate(gen)} ${hhmm(gen)}</div></div>`;
   const late = f.d > 0;
   return `<div class="card fin ${late ? 'bad' : ''}">
     <div class="fgrid"><div><span class="s">Saldo</span><b>${money(f.s)}</b></div><div><span class="s">Dospelo</span><b class="${late ? 'late' : ''}">${money(f.d)}</b></div><div><span class="s">Kasni najviše</span><b class="${f.m > 30 ? 'late' : ''}">${f.m ? f.m + ' d' : '—'}</b></div><div><span class="s">Poslednja uplata</span><b>${f.u ? fmtDate(f.u) : '—'}</b>${f.u ? `<span class="s">${money(f.ui)} · pre ${ago(f.u)} d</span>` : ''}</div></div>
+    ${valutaHtml(it, f)}
     ${lim ? `<div class="s">Kreditni limit ${money(lim)}${f.s > lim ? ' · <b class="late">prekoračen</b>' : ''}</div>` : ''}${b && String(b.blok) === '1' ? '<div><b class="late">Kupac je BLOKIRAN u BizniSoft-u</b></div>' : ''}
     ${f.n ? `<button class="sec" data-a="fintoggle">${S.finOpen ? '▾' : '▸'} Neplaćene fakture · ${f.n}</button>${S.finOpen ? `<table class="tbl">${f.o.map(o => { const d = ago(o[2]); return `<tr><td>${esc(String(o[0]).replace(/^VFNL\w+-VFNL\w+-/, 'KA-'))}<div class="s">${fmtDate(o[1])}</div></td><td>${money(o[4])}${o[4] !== o[3] ? `<div class="s">od ${money(o[3])}</div>` : ''}</td><td>${o[2] ? fmtDate(o[2]) : ''}${d > 0 ? `<div class="late s">kasni ${d} d</div>` : ''}</td></tr>`; }).join('')}</table>` : ''}` : ''}
     <div class="s">stanje iz BizniSoft-a ${fmtDate(gen)} ${hhmm(gen)}</div></div>`;
@@ -2278,8 +2333,14 @@ async function ordUvoz() {
   if (st !== 'novo' && st !== 'preuzet') { toast('Narudžbina je u međuvremenu promenjena (' + ((ORD_ST[st] || [st])[0]) + ').'); render(); return; }
   if (st === 'preuzet' && (t.f.Preuzeo || '').toLowerCase() !== me()) { toast('Narudžbinu je preuzeo ' + nameOf(t.f.Preuzeo) + '.'); return; }
   const x = ordOf(t) || {};
-  let rab = 'PF';
+  let rab = 'PF', isti = false;
   if (x.tip !== 'PF') {
+    // ako kupac ima isti rabat za OA i PF (nova politika: jedan rabat bez obzira na plaćanje), ne pitamo
+    const i0 = itemBySifra(t.f.KupacSifra), kk = i0 ? ordKup(i0) : null;
+    if (kk && S.SY.artikli && (x.l || []).length) isti = (x.l || []).every(l => { const a = priceFor(kk.k, kk.pj, l[0], 'OA'), b = priceFor(kk.k, kk.pj, l[0], 'PF'); return a && b && a.rab === b.rab; });
+  }
+  if (isti) rab = 'OA';
+  else if (x.tip !== 'PF') {
     rab = await askChoice('Koji rabat ide na ovu otpremnicu?', [['OA', 'Rabat za plaćanje na valutu (OA)' + (!x.brzo ? ' · predlog komercijaliste' : ''), 'kupac plaća u roku valute'], ['PF', 'Rabat za brzo plaćanje (PF)' + (x.brzo ? ' · predlog komercijaliste' : ''), 'kupac plaća odmah, a dokument je otpremnica']]);
     if (!rab) return;
   }
@@ -2287,7 +2348,7 @@ async function ordUvoz() {
   const dSel = await askChoice('Prevoz za ovu NK', DOST.map(([n, tx]) => [String(n), tx + (n === dPred ? ' · predlog' : ''), n === 0 ? 'vozimo mi' : n === 1 ? 'kupac dolazi po robu' : n === 2 ? 'kurirska služba, plaćamo mi' : 'kurirska služba, plaća kupac']));
   if (dSel === '') return;
   const dost = num(dSel);
-  if (!await askSure('Uvezi u BizniSoft', `<p><b>${esc(t.f.KupacNaziv || t.f.KupacSifra)}</b>${x.pj ? ' · poslovna jedinica ' + esc(x.pj) : ''}<br>${x.tip === 'PF' ? 'profaktura (PF)' : 'otpremnica (OA)'} · rabat ${rab === 'PF' ? 'za brzo plaćanje (PF)' : 'na valutu (OA)'} · ${esc(dostTxt(dost))} · ${(x.l || []).length} artikala · ${din(x.iznos)} din bez PDV</p><p>Program na serveru pravi <b>nepotvrđenu NK</b> na operatera <b>${esc(op)}</b>. Cene, rabat i akcije računa BizniSoft; ako se razlikuju od cena u narudžbini, videćeš to ovde.</p><p>NK posle proveri i potvrdi u BizniSoft-u.</p>`, 'Uvezi')) return;
+  if (!await askSure('Uvezi u BizniSoft', `<p><b>${esc(t.f.KupacNaziv || t.f.KupacSifra)}</b>${x.pj ? ' · poslovna jedinica ' + esc(x.pj) : ''}<br>${x.tip === 'PF' ? 'profaktura (PF)' : 'otpremnica (OA)'} · rabat ${isti ? 'isti za OA i PF' : rab === 'PF' ? 'za brzo plaćanje (PF)' : 'na valutu (OA)'} · ${esc(dostTxt(dost))} · ${(x.l || []).length} artikala · ${din(x.iznos)} din bez PDV</p><p>Program na serveru pravi <b>nepotvrđenu NK</b> na operatera <b>${esc(op)}</b>. Cene, rabat i akcije računa BizniSoft; ako se razlikuju od cena u narudžbini, videćeš to ovde.</p><p>NK posle proveri i potvrdi u BizniSoft-u.</p>`, 'Uvezi')) return;
   const now = new Date().toISOString(); x.uvoz = { op, ko: me(), v: now, rab, dost };
   const fx = { Status: 'uvoz', Izmene: JSON.stringify(x) };
   if (st === 'novo') { fx.Preuzeo = me(); fx.Preuzeto = now; }
@@ -2524,8 +2585,8 @@ function vAdmin() {
     <div class="card" style="overflow:auto"><table class="tbl"><tr><th>Korisnik</th>${MODS.map(([, n]) => `<th>${n}</th>`).join('')}</tr>${users.map(u => `<tr><td>${u === '*' ? '<b>Svi</b>' : esc(nameOf(u)) + `<div class="s">${esc(ROLES[u] || '')}</div>`}</td>${MODS.map(([m]) => { const on = u === '*' ? !!(mods['*'] || {})[m] : modOn(m, u); return `<td><input type="checkbox" data-mod="${esc(u)}|${m}" ${on ? 'checked' : ''}></td>`; }).join('')}</tr>`).join('')}</table></div>
     <h2>Sinhronizacija sa BizniSoft-om</h2>
     ${(() => { const sy = getSet('sinhronizacija'), st = S.SY.stanje; const N = { kupci: 'Kupci i jedinice', promet: 'Promet', dokumenta: 'Dokumenta', finansije: 'Finansije', stavke: 'Stavke (šta kupuje)', artikli: 'Artikli, cene, akcije, rabati', zalihe: 'Stanje magacina 400' };
-      return `<div class="card" style="overflow:auto"><table class="tbl"><tr><th>Skup</th><th>Na koliko minuta</th><th>Poslednje osvežavanje</th><th>Rezultat</th></tr>${Object.keys(N).map(k => { const x = st && st.skupovi && st.skupovi[k]; return `<tr><td>${N[k]}</td><td><input class="dinp" style="width:90px;margin:0" type="number" min="0" data-sync="${k}" value="${esc(sy[k])}"></td><td>${x ? fmtDate(x.last) + ' ' + hhmm(x.last) : '—'}</td><td class="${x && !x.ok ? 'late' : ''}">${x ? esc(x.poruka || '') : '—'}</td></tr>`; }).join('')}</table>
-      <p class="s">0 = isključeno · 1440 = jednom noću. Radno vreme za češće osvežavanje: od <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="od" value="${esc(sy.od)}"> do <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="do" value="${esc(sy.do)}"> h, noćno osvežavanje u <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="nocu" value="${esc(sy.nocu)}"> h. Program na serveru čita ova podešavanja na svakih 5 minuta.${st ? ' Server: ' + esc(st.server || '') + ', poslednji rad ' + fmtDate(st.gen) + ' ' + hhmm(st.gen) : ''}</p></div>`; })()}
+      return bsSyncRow() + `<div class="card" style="overflow:auto"><table class="tbl"><tr><th>Skup</th><th>Na koliko minuta</th><th>Poslednje osvežavanje</th><th>Rezultat</th></tr>${Object.keys(N).map(k => { const x = st && st.skupovi && st.skupovi[k]; return `<tr><td>${N[k]}</td><td><input class="dinp" style="width:90px;margin:0" type="number" min="0" data-sync="${k}" value="${esc(sy[k])}"></td><td>${x ? fmtDate(x.last) + ' ' + hhmm(x.last) : '—'}</td><td class="${x && !x.ok ? 'late' : ''}">${x ? esc(x.poruka || '') : '—'}</td></tr>`; }).join('')}</table>
+      <p class="s">0 = isključeno · 1440 = jednom noću. Radno vreme za češće osvežavanje: od <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="od" value="${esc(sy.od)}"> do <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="do" value="${esc(sy.do)}"> h, noćno osvežavanje u <input class="dinp" style="width:60px;display:inline-block;margin:0" type="number" data-sync="nocu" value="${esc(sy.nocu)}"> h. Program na serveru proverava svaki minut; „Osveži iz BizniSoft-a sada” osvežava sve odmah.${st ? ' Server: ' + esc(st.server || '') + ', poslednji rad ' + fmtDate(st.gen) + ' ' + hhmm(st.gen) : ''}</p></div>`; })()}
     <h2>Kontrola cena NK</h2>${kontrolaHtml()}
     <h2>Kupci iz BizniSoft-a</h2>${(() => { const m = kupMissing().length; return `<div class="card">Aplikacija sama dodaje svakog aktivnog kupca iz veleprodaje (atribut 1) koji nije zatvoren. ${m ? `Čeka dodavanje: <b>${m}</b> <button class="btn" data-a="kupimport">Dodaj sada</button>` : 'Svi su dodati.'}</div>`; })()}
     <h2>Poslovne jedinice</h2>${(() => { const K = S.SY.kupci, n = S.items.filter(isPJ).length, m = pjMissing().length; return `<div class="card">U BizniSoft-u: <b>${K ? K.pj.length : '—'}</b> jedinica · u aplikaciji: <b>${n}</b>${m ? ` · nove za dodavanje: <b>${m}</b> <button class="btn" data-a="pjimport">Dodaj nove</button>` : ''}<p class="s">Dodaju se samo jedinice kupaca koji su u aplikaciji. Svaka jedinica ima svoju ličnu kartu, plan i posete; finansije ostaju na centrali.</p></div>`; })()}
