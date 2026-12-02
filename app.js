@@ -754,7 +754,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 3</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 4</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1036,7 +1036,9 @@ function vAudit() {
   let body = '';
   if (st.type === 'one') {
     const was = o => bsv && split(bsv).some(b => { const B = b.toUpperCase(), O = o.toUpperCase(); return B === O || B.endsWith(' ' + O); });
-    const opts = st.o.map(o => `<button class="opt ${d[st.f] === o ? 'on' : ''} ${was(o) ? 'was' : ''}" data-a="pick" data-v="${esc(o)}">${esc(o)}</button>`).join('');
+    // „potencijalni“ postoji samo za novog kupca (lid); postojeći kupac koji ne kupuje je neaktivan (vlasnik, 02.12.)
+    const OO = st.k === 'status' && !/^NOVO-/.test(String(f.Title)) ? st.o.filter(o => o !== 'potencijalni') : st.o;
+    const opts = OO.map(o => `<button class="opt ${d[st.f] === o ? 'on' : ''} ${was(o) ? 'was' : ''}" data-a="pick" data-v="${esc(o)}">${esc(o)}</button>`).join('');
     body = (st.find ? `<input class="search" placeholder="Pretraga…" data-i="optq">` : '') + `<div class="opts" id="opts">${opts}</div>`;
     if (st.extra === 'monitoring') body += `<div class="toggle" data-a="mon"><div><div class="t">Monitoring</div><div class="s">Kupac se posebno prati</div></div><div class="sw ${d.AuditMonitoring ? 'on' : ''}"></div></div>`;
   } else if (st.type === 'days') {
@@ -1933,7 +1935,7 @@ function atrPlan(t) {
   tikRows(t).forEach(r => {
     const p = r[0], g = ATR_GR[p]; let nv = r[2];
     if (!g) return out.push({ p, ok: false, why: 'nije atribut – ručno' });
-    if (p === 'Status') { const s = NA(nv); if (/^(KUPAC )?AKTIVAN$/.test(s)) nv = 'KUPAC AKTIVAN'; else if (/^(KUPAC )?NEAKTIVAN$/.test(s)) nv = 'KUPAC NEAKTIVAN'; else return out.push({ p, ok: false, why: /ZATVOREN/.test(s) ? 'zatvaranje kupca ima i druge korake – ručno' : `„${nv}“ ne postoji u BizniSoft-u – ručno` }); }
+    if (p === 'Status') { const s = NA(nv); if (/^(KUPAC )?AKTIVAN$/.test(s)) nv = 'KUPAC AKTIVAN'; else if (/^(KUPAC )?NEAKTIVAN$|^POTENCIJALNI$/.test(s)) nv = 'KUPAC NEAKTIVAN'; else return out.push({ p, ok: false, why: /ZATVOREN/.test(s) ? 'zatvaranje kupca ima i druge korake – ručno' : `„${nv}“ ne postoji u BizniSoft-u – ručno` }); }
     const c = lst(p, nv).map(x => [x, kod(x, g[0], g[1])]), bad = c.find(x => x[1] === null);
     if (bad) return out.push({ p, ok: false, why: `nema atributa „${bad[0]}“ – ručno` });
     let codes = c.map(x => x[1]);
