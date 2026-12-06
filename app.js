@@ -754,7 +754,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 02.12.2026 · 4</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 06.12.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1239,6 +1239,8 @@ document.addEventListener('click', async e => {
     case 'nztoday': S.nzDay = ymd(); render(); break;
     case 'nzmail': { const w = window.open('', '_blank'); if (w) { w.document.write(reportHtml(S.nzDay || ymd(), S.planUser || komUsers()[0])); w.document.close(); } break; }
     case 'adminsave': adminSave(); break;
+    case 'admt': S.admT = v; render(); break;
+    case 'potf': S.potF = v; render(); break;
     case 'jr': S.jr = v; rerender(); break;
     case 'juceok': await closeYesterday(); break;
     case 'kdr': S.kd[el.dataset.k].r = v; rerender(); break;
@@ -1295,6 +1297,7 @@ document.addEventListener('input', e => {
   if (k === 'planuser') { S.planUser = e.target.value; render(); return; }
   if (k.startsWith('kdt_')) { const x = S.kd[k.slice(4)]; if (x) x.t = e.target.value; return; }
   if (k === 'dq') { S.dq = e.target.value; S.showAll = false; const l = document.getElementById('dlist'); if (l) l.innerHTML = danasList(); else { render(); const i = document.querySelector('[data-i=dq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } return; }
+  if (k === 'potq') { S.potQ = e.target.value; const l = document.getElementById('potlist'); if (l) l.innerHTML = potList(); return; }
   if (k === 'tq') { S.tq = e.target.value; const l = document.getElementById('tlist'); if (l) { if (norm(S.tq)) l.innerHTML = tqList(); else render(); } if (!norm(S.tq)) { const i = document.querySelector('[data-i=tq]'); if (i) i.focus(); } return; }
   if (k === 'q') { S.q = e.target.value; const l = document.getElementById('list'); if (l) l.innerHTML = kupciList().html; return; }
   if (k === 'optq') { const q = e.target.value.toLowerCase(); document.querySelectorAll('#opts .opt').forEach(b => b.style.display = b.textContent.toLowerCase().includes(q) ? '' : 'none'); return; }
@@ -1303,6 +1306,8 @@ document.addEventListener('input', e => {
   if (S.d) { S.d[k] = e.target.value; saveDraft(); }
 });
 document.addEventListener('change', async e => {
+  if (e.target.dataset.i === 'pott') { S.potT = e.target.value; render(); return; }
+  if (e.target.dataset.i === 'potfile' && e.target.files.length) { const f = e.target.files[0]; e.target.value = ''; await potUpload(f); return; }
   if (e.target.dataset.i === 'nphoto' && e.target.files.length && S.nk) {
     for (const file of e.target.files) {
       if (!S.nk.photoLoc) { const x = await exifInfo(file); if (x && x.lat) S.nk.photoLoc = { lat: x.lat, lon: x.lon, acc: 30, time: x.time }; }
@@ -2618,7 +2623,9 @@ function vAdmin() {
   const mods = getSet('moduli'), users = ['*', ...Object.keys(ROLES)], sab = getSet('sabloni');
   const ta = (k, v, rows = 5) => `<textarea class="dinp" rows="${rows}" data-set="${k}">${esc(v)}</textarea>`;
   const counts = {}; S.X.konk.forEach(k => String(k.f.Konkurenti || '').split(',').map(x => x.trim()).filter(x => x.startsWith('ostali:')).forEach(x => counts[x.slice(7).trim()] = (counts[x.slice(7).trim()] || 0) + 1));
-  return bar('Admin') + `<main class="main wide">
+  const atab = `<div class="seg">${[['set', 'Podešavanja'], ['pot', 'Potencijalni kupci' + (S.POT ? ' · ' + S.POT.r.length : '')]].map(([k, n]) => `<button class="${(S.admT || 'set') === k ? 'on' : ''}" data-a="admt" data-v="${k}">${n}</button>`).join('')}</div>`;
+  if (S.admT === 'pot') return bar('Admin') + `<main class="main wide">${atab}${vPot()}</main>` + tabs('admin');
+  return bar('Admin') + `<main class="main wide">${atab}
     <h2>Moduli po korisniku</h2><p class="s">Kvačica = ekran je uključen. „Svi” važi za one koji nemaju svoje podešavanje.</p>
     <div class="card" style="overflow:auto"><table class="tbl"><tr><th>Korisnik</th>${MODS.map(([, n]) => `<th>${n}</th>`).join('')}</tr>${users.map(u => `<tr><td>${u === '*' ? '<b>Svi</b>' : esc(nameOf(u)) + `<div class="s">${esc(ROLES[u] || '')}</div>`}</td>${MODS.map(([m]) => { const on = u === '*' ? !!(mods['*'] || {})[m] : modOn(m, u); return `<td><input type="checkbox" data-mod="${esc(u)}|${m}" ${on ? 'checked' : ''}></td>`; }).join('')}</tr>`).join('')}</table></div>
     <h2>Sinhronizacija sa BizniSoft-om</h2>
@@ -2636,6 +2643,61 @@ function vAdmin() {
     ${ta('izdvojeno', (getSet('izdvojeno') || []).map(x => typeof x === 'string' ? x : (x.s + (x.n ? ' ' + x.n : ''))).join('\n'))}
     <button class="btn pri" style="width:100%;margin-top:12px" data-a="adminsave">Sačuvaj podešavanja</button>
   </main>` + tabs('admin');
+}
+/* ---------- potencijalni kupci (spisak sa strane, npr. Coverage.xlsx) – samo admin, za kasnije ---------- */
+// fajl Sinhronizacija/potencijalni.json: { gen, izvor, r: [[sifra, naziv, adresa, mesto]] }; učitava se tek kad se otvori tab
+const POT_FORME = /\b(D\.?\s?O\.?\s?O\.?|DOO|STR|SZTR|SZR|SUR|TR|PR|AD|ZZ|OD|DP|PREDUZETNIK|RADNJA|ZADRUGA)\b/g;
+const potCore = s => norm(s).replace(/[„“"'.,()\-\/]/g, ' ').replace(POT_FORME, ' ').replace(/\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim();
+async function potLoad(force) {
+  if (DEMO || (S.POT && !force) || S.potBusy) return;
+  S.potBusy = true; render();
+  try {
+    await resolveList();
+    const r = await fetch('https://graph.microsoft.com/v1.0/sites/' + S.site + '/drive/root:/Sinhronizacija/potencijalni.json:/content', { headers: { Authorization: 'Bearer ' + await token() } });
+    S.POT = r.ok ? await r.json() : { r: [], nema: true };
+  } catch (e) { S.POT = { r: [], greska: String(e.message || e) }; }
+  S.potBusy = false; S.potIdx = null; render();
+}
+function potIndex() {
+  if (S.potIdx) return S.potIdx;
+  const K = (S.SY.kupci && S.SY.kupci.kupci) || [], P = (S.SY.kupci && S.SY.kupci.pj) || [], by = {};
+  K.map(k => ({ s: String(k.s), n: k.n, m: k.mesto })).concat(P.map(p => ({ s: p.k + '/' + p.s, n: p.n, m: p.mesto }))).forEach(k => { const m = norm(k.m), c = potCore(k.n); if (c.length >= 3) (by[m] = by[m] || []).push([c, k]); });
+  const tc = {}, ter = m => tc[m] !== undefined ? tc[m] : (tc[m] = terenFor(m, null, true) || '');
+  S.potIdx = (S.POT.r || []).map(r => {
+    const m = norm(r[3]), c = potCore(r[1]);
+    const hit = c.length >= 3 ? (by[m] || []).find(([x]) => x === c || (Math.min(x.length, c.length) >= 5 && (x.startsWith(c) || c.startsWith(x)))) : null;
+    return { r, t: ter(r[3]), nas: hit ? hit[1] : null, q: norm(r.join(' ')) };
+  });
+  return S.potIdx;
+}
+function vPot() {
+  if (!S.POT) { potLoad(); return '<div class="empty">Učitavam spisak…</div>'; }
+  const up = `<label class="btn" style="display:inline-block;margin-top:8px">⇪ Učitaj nov spisak (.json)<input type="file" accept=".json,application/json" data-i="potfile" style="display:none"></label>`;
+  if (!S.POT.r.length) return `<div class="card">${S.POT.greska ? 'Greška pri učitavanju: ' + esc(S.POT.greska) : 'Spisak još nije učitan na SharePoint.'}<br>${up}</div>`;
+  const I = potIndex(), fl = S.potF || 'svi', tf = S.potT || '', q = norm(S.potQ);
+  const tcnt = {}; I.forEach(x => { const k = x.t || 'Van naših terena'; tcnt[k] = (tcnt[k] || 0) + 1; });
+  const V = I.filter(x => (fl === 'svi' || (fl === 'nas' ? x.nas : !x.nas)) && (!tf || (x.t || 'Van naših terena') === tf) && (!q || x.q.includes(q)));
+  const nNas = I.filter(x => x.nas).length;
+  return `<div class="card"><b>${I.length}</b> objekata · izvor ${esc(S.POT.izvor || '')}${S.POT.gen ? ' · ' + fmtDate(S.POT.gen) : ''} · možda već naši: <b>${nNas}</b> <span class="s">(upareno po nazivu i mestu, približno)</span><br>${up}</div>
+    <div class="seg">${[['svi', 'Svi'], ['novi', 'Nisu naši · ' + (I.length - nNas)], ['nas', 'Možda naši · ' + nNas]].map(([k, n]) => `<button class="${fl === k ? 'on' : ''}" data-a="potf" data-v="${k}">${n}</button>`).join('')}</div>
+    <select class="dinp" data-i="pott"><option value="">Svi tereni</option>${Object.entries(tcnt).sort((a, b) => a[0] === 'Van naših terena' ? 1 : b[0] === 'Van naših terena' ? -1 : a[0].localeCompare(b[0])).map(([k, n]) => `<option value="${esc(k)}" ${tf === k ? 'selected' : ''}>${esc(k)} · ${n}</option>`).join('')}</select>
+    <input class="search" type="search" placeholder="Pretraži: naziv, adresa, mesto, šifra…" value="${esc(S.potQ || '')}" data-i="potq">
+    <div id="potlist">${potList(V)}</div>`;
+}
+function potList(V) {
+  if (!V) { const I = potIndex(), fl = S.potF || 'svi', tf = S.potT || '', q = norm(S.potQ); V = I.filter(x => (fl === 'svi' || (fl === 'nas' ? x.nas : !x.nas)) && (!tf || (x.t || 'Van naših terena') === tf) && (!q || x.q.includes(q))); }
+  return `<div class="sech"><span>Prikazano ${Math.min(V.length, 200)} od ${V.length}</span></div><div class="card" style="overflow:auto"><table class="tbl"><tr><th>Naziv</th><th>Adresa</th><th>Mesto</th><th>Teren</th><th>Naš kupac?</th></tr>${V.slice(0, 200).map(x => `<tr><td>${esc(x.r[1])}<div class="s">${esc(x.r[0])}</div></td><td>${esc(x.r[2])}</td><td>${esc(x.r[3])}</td><td class="s">${esc(x.t || '—')}</td><td>${x.nas ? `<span class="badge ok">možda</span><div class="s">${esc(x.nas.n)} (${esc(x.nas.s)})</div>` : ''}</td></tr>`).join('')}</table></div>${V.length > 200 ? '<div class="empty">Suzi pretragu ili izaberi teren da vidiš ostale.</div>' : ''}`;
+}
+async function potUpload(file) {
+  try {
+    const txt = await file.text(), o = JSON.parse(txt);
+    if (!o || !Array.isArray(o.r)) { toast('Fajl nije spisak potencijalnih kupaca.'); return; }
+    if (!await askSure('Učitaj spisak', `<p>Spisak od <b>${o.r.length}</b> objekata zamenjuje dosadašnji.</p>`, 'Učitaj')) return;
+    await resolveList();
+    const r = await fetch('https://graph.microsoft.com/v1.0/sites/' + S.site + '/drive/root:/Sinhronizacija/potencijalni.json:/content', { method: 'PUT', headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: txt });
+    if (!r.ok) throw new Error('SharePoint ' + r.status);
+    S.POT = o; S.potIdx = null; toast('Spisak je učitan.'); render();
+  } catch (e) { toast('Učitavanje nije uspelo: ' + (e.message || e)); }
 }
 function adminSave() {
   const mods = getSet('moduli');
