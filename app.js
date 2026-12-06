@@ -635,6 +635,8 @@ function vKrajPosete() {
   const it = S.items.find(x => x.id === S.visit.id) || S.cur, k = (S.vk && S.vk.id === S.visit.id) ? S.vk : (S.vk = { id: S.visit.id, i: S.visit.audit ? 'urađen audit' : '', b: '' });
   return bar('Kraj posete', true) + `<main class="main">
     <div class="t">${esc(S.visit.n)}</div><div class="s">Poseta od ${hhmm(S.visit.start)} · ${Math.max(1, Math.round((Date.now() - Date.parse(S.visit.start)) / 60000))} min${S.visit.audit ? ' · audit urađen' : S.visit.draft ? ' · audit nije završen – nedovršeni podaci se ne čuvaju' : ' · bez audita'}</div>
+    ${(() => { const z = it && ponudaOf(it); if (!z || !(z.kartica || []).length) return ''; const A = S.visit.pon || {}, c = {}; Object.values(A).forEach(x => c[x.o] = (c[x.o] || 0) + 1); const bez = z.kartica.length - Object.keys(A).length; return `<div class="card" style="margin-top:12px"><div class="s">Odgovori na ponudu</div><div>${Object.entries(c).map(([o, n]) => esc(o) + ' ' + n).join(' · ') || 'nema odgovora'}</div>${bez ? `<div class="s late">${bez} artikla bez odgovora – vrati se na karticu kupca i označi ih.</div>` : ''}</div>`; })()}
+    ${(() => { const z = it && ponudaOf(it), fin = it && finOf(it); const dosp = (z && z.dospelo) || 0; if (dosp < 10000) return ''; return `<div class="t" style="margin:16px 2px 8px">Naplata dospelog (${din(dosp)} din)</div><div class="opts">${['Platio', 'Obećao datum', 'Odbio', 'Nije bilo reči'].map(x => `<button class="opt ${k.n === x ? 'on' : ''}" data-a="vnap" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`; })()}
     <div class="t" style="margin:16px 2px 8px">Ishod posete</div>
     <div class="opts">${VISH.map(x => `<button class="opt ${k.i === x ? 'on' : ''}" data-a="vish" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="fld" style="margin-top:14px"><label>Beleška o poseti</label><textarea id="vkb" placeholder="Šta je dogovoreno, šta treba uraditi…">${esc(k.b)}</textarea></div>
@@ -666,6 +668,8 @@ async function visitEnd() {
   const home = it && parseLoc(it.f.Lokacija), extra = { Napomena: k.i + (k.b.trim() ? ': ' + k.b.trim() : '') + (S.visit.audit ? '' : S.visit.draft ? ' (audit započet, nije završen)' : ' (bez audita)') + (p ? '' : ' [lokacija nije dostupna]') };
   if (p && home) extra.Udaljenost = dist(p, home);
   if (endAt) extra.Napomena += ` [stvarni kraj posete ${hhmm(endAt)}]`;
+  if (k.n) extra.Napomena += ` [naplata: ${k.n}]`;
+  for (const [sif, o] of Object.entries(S.visit.pon || {})) await logEvent('PONUDA', null, it, { Napomena: `${sif} · ${o.a} · ${o.o}${o.k ? ' · ' + o.k : ''}` });
   await logEvent('KRAJ POSETE', p, it, extra);
   if (k.t.trim() && it && modOn('tik')) tikAdd({ Title: 'Izmena: promena podataka (sa terena)', Vrsta: 'izmena', KupacSifra: String(it.f.Title), KupacNaziv: it.f.field_1 || '', Izmene: JSON.stringify([['Napomena komercijaliste', '', k.t.trim()]]), Autor: me(), Vreme: new Date().toISOString(), Status: 'novo' });
   if (k.b.trim() && it) {
@@ -754,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 06.12.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 06.12.2026 · 2</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -961,6 +965,7 @@ function vKartica() {
       <a class="act" href="${esc(nav)}" target="_blank" rel="noopener"><span>➤</span>Navigacija</a>
       <a class="act" ${f.field_6 ? `href="mailto:${esc(split(f.field_6)[0])}"` : 'data-a="nomail"'}><span>✉</span>Mejl</a>
     </div>
+    ${isHub(it) ? '' : ponudaBlock(it)}
     <div class="kpis">
       <div class="kpi"><span class="s">Promet 2025</span><b>${money(f.field_18)}</b></div>
       <div class="kpi"><span class="s">Promet 2026</span><b>${money(f.field_19)}</b></div>
@@ -1278,6 +1283,9 @@ document.addEventListener('click', async e => {
     case 'remap': await remap(); break;
     case 'startnew': startAudit(true); break;
     case 'vish': S.vk.b = document.getElementById('vkb').value; S.vk.i = S.vk.i === v ? '' : v; rerender(); break;
+    case 'vnap': S.vk.b = document.getElementById('vkb').value; S.vk.n = S.vk.n === v ? '' : v; rerender(); break;
+    case 'pon': await ponSet(v); break;
+    case 'ponuvoz': await ponudaUvoz(); break;
     case 'endvisitsave': await visitEnd(); break;
     case 'prev': if (S.step) { S.step--; go('audit', false); } else history.back(); break;
     case 'next': if (S.step < STEPS.length - 1) { S.step++; go('audit', false); } else await finishAudit(); break;
@@ -1354,7 +1362,7 @@ const dLabel = s => { const t = ymd(); if (s === t) return 'danas'; if (s === ad
 const DOW = ['nedelja', 'ponedeljak', 'utorak', 'sreda', 'četvrtak', 'petak', 'subota'];
 
 /* ---------- podaci iz BizniSoft-a (folder Sinhronizacija, puni ga program na serveru) ---------- */
-const SYNC_FILES = ['finansije', 'promet', 'dokumenta', 'stavke', 'kupci', 'stanje', 'artikli', 'zalihe', 'kontrola-nk'];
+const SYNC_FILES = ['finansije', 'promet', 'dokumenta', 'stavke', 'kupci', 'stanje', 'artikli', 'zalihe', 'kontrola-nk', 'plan_nedelje'];
 S.SY = {}; S.SYtag = {};
 try { S.SYtag = JSON.parse(localStorage.getItem('ak_sytag_v1') || '{}'); } catch (e) { }
 async function syncLoadCache() {
@@ -1378,6 +1386,59 @@ async function syncFetch() {
 const bsKey = it => { const v = it && (it.f.Centrala || it.f.Title); const n = Number(v); return isNaN(n) ? '' : String(n); };
 const finOf = it => (S.SY.finansije && S.SY.finansije.k[bsKey(it)]) || null;
 const bsKupac = it => { const k = bsKey(it); if (!k || !S.SY.kupci) return null; if (!S.SY._kmap) { S.SY._kmap = {}; S.SY.kupci.kupci.forEach(x => S.SY._kmap[String(x.s)] = x); } return S.SY._kmap[k] || null; };
+/* ---------- kartica ponude (plan iz jezgra: Sinhronizacija/plan_nedelje.json) ---------- */
+const PON_ODG = ['Uzeo', 'Probaće', 'Ne drži', 'Skupo', 'Kod drugog', 'Ne želi'];
+function ponudaOf(it) {
+  const P = S.SY.plan_nedelje, k = bsKey(it); if (!P || !k) return null;
+  let z = null; (P.dani || []).forEach(d => (d.kupci || []).forEach(x => { if (String(x.partner) === k) z = { ...x, dan: d.dan, datum: d.datum }; }));
+  return z;
+}
+const ponAns = it => (S.visit && it && S.visit.id === it.id) ? (S.visit.pon || (S.visit.pon = {})) : null;
+function ponudaBlock(it) {
+  const z = ponudaOf(it); if (!z) return '';
+  const A = ponAns(it), K = z.kartica || [];
+  const zad = (z.zadatak || []).map(t => `<div>• ${esc(t)}</div>`).join('');
+  return `<div class="card pon">
+    <div class="s">Zadatak posete${z.dan ? ' · plan ' + esc(z.dan) : ''}</div>
+    <div class="ponzad">${zad || '—'}</div>
+    ${z.napomena ? `<div class="pondir">Direktor: ${esc(z.napomena)}</div>` : ''}
+  </div>
+  ${K.length ? `<div class="sech"><span>Kartica ponude${A ? ` · odgovoreno ${Object.keys(A).length} od ${K.length}` : ''}</span></div>
+  ${K.map((a, i) => { const o = A && A[a.sifra]; return `<div class="card ponart">
+      <div class="ponh"><div class="grow"><div class="t">${esc(a.artikal)}</div><div class="s">${esc(a.grupa || '')}</div></div>
+      <div class="right"><div class="t">${a.vp_cena ? din(a.vp_cena) + ' din' : 'cena ?'}</div><div class="s ${/prestao/.test(a.izvor) ? 'late' : ''}">${esc(a.izvor)}</div></div></div>
+      ${A ? `<div class="pong">${PON_ODG.map(t => `<button class="${o && o.o === t ? (t === 'Uzeo' || t === 'Probaće' ? 'on ok' : 'on') : ''}" data-a="pon" data-v="${i}|${t}">${t}</button>`).join('')}</div>
+      ${o && o.k ? `<div class="s">↳ ${esc(o.k)}</div>` : ''}` : ''}
+    </div>`; }).join('')}
+  ${A ? '' : '<div class="s" style="margin:4px 2px 10px">Odgovori po artiklu se upisuju kad započneš posetu.</div>'}` : ''}`;
+}
+async function ponSet(v) {
+  const it = visitItem(), z = it && ponudaOf(it), A = ponAns(it); if (!z || !A) return;
+  const [i, t] = [Number(v.split('|')[0]), v.split('|').slice(1).join('|')], a = (z.kartica || [])[i]; if (!a) return;
+  if (A[a.sifra] && A[a.sifra].o === t) { delete A[a.sifra]; saveDay(); render(); return; }
+  let k = '';
+  if (t === 'Kod drugog' || t === 'Skupo') k = String(await askText(t === 'Skupo' ? 'Skupo – u odnosu na koga i koju cenu?' : 'Kod koga uzima i po kojoj ceni?', 'npr. Metro, 1.050 din (nije obavezno)', '') || '').trim();
+  A[a.sifra] = { o: t, k, a: a.artikal }; saveDay(); render();
+}
+// plan iz jezgra -> lista Plan (admin)
+async function ponudaUvoz() {
+  const P = S.SY.plan_nedelje, user = komUsers()[0];
+  if (!P || !user) { toast('Plan iz jezgra nije stigao (Sinhronizacija/plan_nedelje.json).'); return; }
+  const dani = (P.dani || []).filter(d => d.datum && d.datum >= ymd());
+  if (!dani.length) { toast('U planu iz jezgra nema dana od danas nadalje.'); return; }
+  const n = dani.reduce((a, d) => a + (d.kupci || []).length, 0);
+  if (!await askSure(`Uvesti plan iz jezgra za ${nameOf(user)}?`, `${dani.length} dana (${esc(dani.map(d => d.dan).join(', '))}), ${n} kupaca. Kupci koji su već u planu tog dana se preskaču.`)) return;
+  let add = 0, nema = [];
+  dani.forEach(d => {
+    const its = [];
+    (d.kupci || []).forEach(z => { const it = itemBySifra(z.partner); if (it && !isHub(it)) its.push(it); else nema.push(z.naziv); });
+    add += addToPlan(its, d.datum, user).added;
+    planOfDay(d.datum, user).forEach(p => { const z = (d.kupci || []).find(x => String(x.partner) === String(p.f.Title)); if (z && z.napomena && !p.f.Napomena) xSet('plan', p, { Napomena: 'Direktor: ' + z.napomena }); });
+  });
+  toast(`Dodato u plan: ${add}.` + (nema.length ? ` Nisu nađeni (ili imaju jedinice): ${nema.length}` : ''));
+  if (nema.length) console.warn('plan iz jezgra – nisu nađeni', nema);
+  render();
+}
 // valuta: tabela rokoviplacanja (kupac/jedinica pre kategorije), inače rok iz kartice kupca
 function rokOf(it) {
   const b = bsKupac(it); if (!b) return null;
@@ -2491,7 +2552,7 @@ function vNedelja() {
   const D = danasData(), pool = D ? D.rows.map(r => r.it).concat(D.ob) : [];
   const col = s => { const P = planOfDay(s, user), hol = isHoliday(s), ab = absentOn(s, user); return `<div class="wcol ${s === ymd() ? 'today' : ''}" data-day="${s}"><div class="wh">${DOW[new Date(s + 'T12:00:00').getDay()]} ${new Date(s + 'T12:00:00').toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' })}${hol ? ' · praznik' : ''}${ab ? ' · odsutan' : ''}<span class="s"> · ${P.length}</span></div>${P.map((p, i) => { const done = p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user); return `<div class="wit ${done ? 'done' : ''}" draggable="true" data-pid="${p.id}"><b>${i + 1}.</b> ${esc(p.f.KupacNaziv || p.f.Title)}${p.f.Napomena ? `<div class="s">📝 ${esc(p.f.Napomena)}</div>` : ''}<button class="wx" data-a="pmenu" data-v="${p.id}">⋯</button></div>`; }).join('')}<div class="wdrop">prevuci kupca ovde</div></div>`; };
   return bar('Plan po nedeljama') + `<main class="main wide">
-    <div class="wtop"><button class="btn" data-a="wprev">‹</button><b>${new Date(ws + 'T12:00:00').toLocaleDateString('sr-RS')} – ${new Date(addDays(ws, 5) + 'T12:00:00').toLocaleDateString('sr-RS')}</b><button class="btn" data-a="wnext">›</button><button class="btn" data-a="wtoday">Ova nedelja</button>
+    <div class="wtop"><button class="btn" data-a="wprev">‹</button><b>${new Date(ws + 'T12:00:00').toLocaleDateString('sr-RS')} – ${new Date(addDays(ws, 5) + 'T12:00:00').toLocaleDateString('sr-RS')}</b><button class="btn" data-a="wnext">›</button><button class="btn" data-a="wtoday">Ova nedelja</button>${isAdmin() ? '<button class="btn pri" data-a="ponuvoz">📥 Plan iz jezgra</button>' : ''}
       ${komUsers().length > 1 ? `<select data-i="planuser">${komUsers().map(u => `<option value="${u}" ${u === user ? 'selected' : ''}>${esc(nameOf(u))}</option>`).join('')}</select>` : `<span class="s">Komercijalista: ${esc(nameOf(user))}</span>`}</div>
     <div class="wgrid">
       <div class="wside"><div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="dq" placeholder="Pretraži kupce" value="${esc(S.dq)}"></div>${MAINF.map(fBtn).join('')}
