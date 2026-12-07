@@ -758,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 1</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 2</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -2562,7 +2562,7 @@ function vNedelja() {
   const ws = S.week || weekStart(ymd()), user = S.planUser || komUsers()[0] || me();
   const days = [0, 1, 2, 3, 4, 5].map(i => addDays(ws, i));
   const D = danasData(), pool = D ? D.rows.map(r => r.it).concat(D.ob) : [];
-  const col = s => { const P = planOfDay(s, user), hol = isHoliday(s), ab = absentOn(s, user); return `<div class="wcol ${s === ymd() ? 'today' : ''}" data-day="${s}"><div class="wh">${DOW[new Date(s + 'T12:00:00').getDay()]} ${new Date(s + 'T12:00:00').toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' })}${hol ? ' · praznik' : ''}${ab ? ' · odsutan' : ''}<span class="s"> · ${P.length}</span></div>${P.map((p, i) => { const done = p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user); return `<div class="wit ${done ? 'done' : ''}" draggable="true" data-pid="${p.id}"><b>${i + 1}.</b> ${esc(p.f.KupacNaziv || p.f.Title)}${p.f.Napomena ? `<div class="s">📝 ${esc(p.f.Napomena)}</div>` : ''}<button class="wx" data-a="pmenu" data-v="${p.id}">⋯</button></div>`; }).join('')}<div class="wdrop">prevuci kupca ovde</div></div>`; };
+  const col = s => { const P = planOfDay(s, user), hol = isHoliday(s), ab = absentOn(s, user); return `<div class="wcol ${s === ymd() ? 'today' : ''}" data-day="${s}"><div class="wh">${DOW[new Date(s + 'T12:00:00').getDay()]} ${new Date(s + 'T12:00:00').toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' })}${hol ? ' · praznik' : ''}${ab ? ' · odsutan' : ''}<span class="s"> · ${P.length}</span></div>${P.map((p, i) => { const done = p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user); const it = itemBySifra(p.f.Title), z = it && ponudaOf(it), zad = z && (z.zadatak || [])[0]; return `<div class="wit ${done ? 'done' : ''}" draggable="true" data-pid="${p.id}"${it ? ` data-a="kupac" data-v="${it.id}" style="cursor:pointer"` : ''}><b>${i + 1}.</b> ${esc(p.f.KupacNaziv || p.f.Title)}${zad ? `<div class="s">🎯 ${esc(zad)}</div>` : ''}${p.f.Napomena ? `<div class="s">📝 ${esc(p.f.Napomena)}</div>` : ''}<button class="wx" data-a="pmenu" data-v="${p.id}">⋯</button></div>`; }).join('')}<div class="wdrop">prevuci kupca ovde</div></div>`; };
   return bar('Plan po nedeljama') + `<main class="main wide">
     <div class="wtop"><button class="btn" data-a="wprev">‹</button><b>${new Date(ws + 'T12:00:00').toLocaleDateString('sr-RS')} – ${new Date(addDays(ws, 5) + 'T12:00:00').toLocaleDateString('sr-RS')}</b><button class="btn" data-a="wnext">›</button><button class="btn" data-a="wtoday">Ova nedelja</button>${isAdmin() ? '<button class="btn" data-a="planod">✕ Isprazni od sutra</button><button class="btn pri" data-a="ponuvoz">📥 Plan iz jezgra</button>' : ''}
       ${komUsers().length > 1 ? `<select data-i="planuser">${komUsers().map(u => `<option value="${u}" ${u === user ? 'selected' : ''}>${esc(nameOf(u))}</option>`).join('')}</select>` : `<span class="s">Komercijalista: ${esc(nameOf(user))}</span>`}</div>
