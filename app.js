@@ -758,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 3</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 4</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1194,6 +1194,7 @@ document.addEventListener('click', async e => {
     case 'seladd': { const d = S.pday || ymd(); const its = S.items.filter(x => S.sel.has(String(x.id))); const r = addToPlan(its, d); S.selMode = false; S.sel = new Set(); render(); toast(`Dodato u plan za ${dLabel(d)}: ${r.added}${r.skip ? ' (već u planu: ' + r.skip + ')' : ''}`); break; }
     case 'mapa': go('mapa'); break;
     case 'mapday': S.mapDay = v; render(); break;
+    case 'mapsort': await mapSort(); break;
     case 'wdaymap': S.pday = v; S.mapUser = S.planUser || komUsers()[0] || me(); S.from = S.view; go('mapa'); break;
     case 'task': await openTask(v); break;
     case 'newtask': await newTask(null); break;
@@ -2620,20 +2621,36 @@ async function showMap(s, user) {
   const pribl = [];
   for (const [i, p] of P.entries()) {
     const it = itemBySifra(p.f.Title), l = it && parseLoc(it.f.Lokacija), done = p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user);
-    if (l) { pts.push({ ...l, n: i + 1, name: p.f.KupacNaziv, done }); continue; }
+    if (l) { pts.push({ ...l, n: i + 1, name: p.f.KupacNaziv, done, pid: p.id }); continue; }
     const t = it && await townPos(it.f.field_4);  // nema GPS: približno, po mestu
-    if (t) { const k = pribl.filter(x => x.m === it.f.field_4).length; pribl.push({ lat: t.lat + 0.004 * Math.sin(k * 2.1), lon: t.lon + 0.004 * Math.cos(k * 2.1), n: i + 1, name: p.f.KupacNaziv + ' (približno: ' + it.f.field_4 + ')', m: it.f.field_4, done }); }
+    if (t) { const k = pribl.filter(x => x.m === it.f.field_4).length; pribl.push({ lat: t.lat + 0.004 * Math.sin(k * 2.1), lon: t.lon + 0.004 * Math.cos(k * 2.1), n: i + 1, name: p.f.KupacNaziv + ' (približno: ' + it.f.field_4 + ')', m: it.f.field_4, done, pid: p.id }); }
   }
   if (!document.getElementById('map')) return;
   if (S.lmap) { S.lmap.remove(); S.lmap = null; }
   const map = S.lmap = L.map(el).setView(pts.length ? [pts[0].lat, pts[0].lon] : [43.58, 21.33], pts.length ? 11 : 8);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
   const svi = pts.concat(pribl.map(p => ({ ...p, pr: true }))).sort((a, b) => a.n - b.n);
+  S.mapPts = { s, user, svi, P };
   svi.forEach(p => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'mnum' + (p.done ? ' done' : '') + (p.pr ? ' pribl' : ''), html: String(p.n), iconSize: [26, 26] }) }).addTo(map).bindPopup(esc(p.n + '. ' + p.name)));
   if (svi.length > 1) { L.polyline(svi.map(p => [p.lat, p.lon]), { weight: 3, opacity: .7 }).addTo(map); map.fitBounds(svi.map(p => [p.lat, p.lon]), { padding: [30, 30] }); }
   else if (svi.length) map.setView([svi[0].lat, svi[0].lon], 12);
   const miss = P.length - svi.length, info = document.getElementById('mapinfo');
-  if (info) info.innerHTML = `${pts.length ? `<a class="btn pri" href="${esc(routeUrl(pts.filter(p => !p.done)))}" target="_blank" rel="noopener">➤ Otvori rutu u Google mapama</a>` : ''}${pribl.length ? `<p class="s">Sivi brojevi (${pribl.length}) nemaju tačnu lokaciju – stoje približno, u centru mesta. Tačna lokacija se upisuje pri prvoj poseti.</p>` : ''}${miss ? `<p class="s">${miss} kupaca iz plana nije na mapi (nema ni lokaciju ni mesto).</p>` : ''}`;
+  if (info) info.innerHTML = `${svi.length > 2 && (isAdmin() || user === me()) ? '<button class="btn" data-a="mapsort">↻ Složi redosled po putu (od firme)</button> ' : ''}${pts.length ? `<a class="btn pri" href="${esc(routeUrl(pts.filter(p => !p.done)))}" target="_blank" rel="noopener">➤ Otvori rutu u Google mapama</a>` : ''}${pribl.length ? `<p class="s">Sivi brojevi (${pribl.length}) nemaju tačnu lokaciju – stoje približno, u centru mesta. Tačna lokacija se upisuje pri prvoj poseti.</p>` : ''}${miss ? `<p class="s">${miss} kupaca iz plana nije na mapi (nema ni lokaciju ni mesto).</p>` : ''}`;
+}
+// redosled obilaska: najbliži sledeći od firme (Kruševac), pa 2-opt popravka; kupci bez tačke ostaju na kraju
+async function mapSort() {
+  const M = S.mapPts; if (!M || M.svi.length < 3) return;
+  const d = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180));
+  const FIRMA = { lat: 43.5833, lon: 21.3267 };
+  let rest = M.svi.slice(), r = [], cur = FIRMA;
+  while (rest.length) { rest.sort((a, b) => d(cur, a) - d(cur, b)); cur = rest.shift(); r.push(cur); }
+  const len = x => x.reduce((t, p, i) => t + d(i ? x[i - 1] : FIRMA, p), 0);
+  for (let ok = true, k = 0; ok && k < 50; k++) { ok = false;
+    for (let i = 0; i < r.length - 1; i++) for (let j = i + 1; j < r.length; j++) { const n = r.slice(0, i).concat(r.slice(i, j + 1).reverse(), r.slice(j + 1)); if (len(n) < len(r) - 1e-9) { r = n; ok = true; } } }
+  if (!await askSure('Složiti redosled po putu?', `<p>${r.length} kupaca, od firme ka najbližem sledećem. Kupci bez lokacije ostaju na kraju.</p>`, 'Složi')) return;
+  const ids = r.map(p => p.pid), ostali = M.P.filter(p => !ids.includes(p.id));
+  ids.concat(ostali.map(p => p.id)).forEach((id, n) => { const p = M.P.find(x => x.id === id); if (p && num(p.f.Redosled) !== n + 1) xSet('plan', p, { Redosled: n + 1, Izmenio: me() }); });
+  toast('Redosled je složen po putu.'); render();
 }
 function vMapa() {
   return bar('Mapa · plan ' + dLabel(S.pday || ymd()) + (S.mapUser && S.mapUser !== me() ? ' · ' + nameOf(S.mapUser) : ''), true) + `<main class="main"><div id="map" class="mapbox tall"></div><div id="mapinfo" style="margin-top:10px"></div></main>`;
