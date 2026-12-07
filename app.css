@@ -278,3 +278,4 @@ body.desk .tabs button{max-width:150px}
 .pong button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;font-size:13px;font-weight:600;cursor:pointer;padding:0 4px}
 .pong button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .pong button.on.ok{background:var(--ok);color:#fff;border-color:var(--ok)}
+.mnum.pribl{background:#8a8f98}
