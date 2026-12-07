@@ -758,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 4</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 5</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1846,11 +1846,11 @@ function krajPlanHtml() {
   const U = unvisitedPlan(ymd()); if (!U.length) return '';
   const R = getSet('razlozi');
   return `<h2>Neobiđeni iz plana · ${U.length}</h2><p class="s">Za svakog izaberi razlog i šta dalje.</p>` + U.map(p => {
-    const k = S.kd[p.id] || (S.kd[p.id] = { a: 'next', d: nextWorkday(ymd()) });
+    const k = S.kd[p.id] || (S.kd[p.id] = { a: 'del', d: nextWorkday(ymd()) });  // podrazumevano izbaci (vlasnik 07.12.: ne prebacivati automatski)
     return `<div class="card kd"><div class="t">${esc(p.f.KupacNaziv || p.f.Title)}</div>
       <div class="chipsel">${R.map(r => `<button class="${k.r === r ? 'on' : ''}" data-a="kdr" data-k="${p.id}" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
       ${k.r === 'ostalo' ? `<input class="dinp" data-i="kdt_${p.id}" placeholder="Upiši razlog" value="${esc(k.t || '')}">` : ''}
-      <div class="seg" style="margin-top:8px"><button class="${k.a === 'next' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="next">${dLabel(nextWorkday(ymd()))}</button><button class="${k.a === 'date' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="date">${k.a === 'date' && k.d ? dLabel(k.d) : '📅 drugi dan'}</button><button class="${k.a === 'del' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="del">izbaci</button></div></div>`;
+      <div class="seg" style="margin-top:8px"><button class="${k.a === 'del' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="del">izbaci iz plana</button><button class="${k.a === 'next' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="next">${dLabel(nextWorkday(ymd()))}</button><button class="${k.a === 'date' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="date">${k.a === 'date' && k.d ? dLabel(k.d) : '📅 drugi dan'}</button></div></div>`;
   }).join('');
 }
 function krajPlanCheck() {
