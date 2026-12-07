@@ -758,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 06.12.2026 · 2</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1286,6 +1286,7 @@ document.addEventListener('click', async e => {
     case 'vnap': S.vk.b = document.getElementById('vkb').value; S.vk.n = S.vk.n === v ? '' : v; rerender(); break;
     case 'pon': await ponSet(v); break;
     case 'ponuvoz': await ponudaUvoz(); break;
+    case 'planod': await planIsprazniOdSutra(); break;
     case 'endvisitsave': await visitEnd(); break;
     case 'prev': if (S.step) { S.step--; go('audit', false); } else history.back(); break;
     case 'next': if (S.step < STEPS.length - 1) { S.step++; go('audit', false); } else await finishAudit(); break;
@@ -1438,6 +1439,17 @@ async function ponudaUvoz() {
   toast(`Dodato u plan: ${add}.` + (nema.length ? ` Nisu nađeni (ili imaju jedinice): ${nema.length}` : ''));
   if (nema.length) console.warn('plan iz jezgra – nisu nađeni', nema);
   render();
+}
+// admin: izbaci ceo plan komercijaliste od sutra (današnji dan ostaje)
+async function planIsprazniOdSutra() {
+  const user = komUsers()[0]; if (!user) return;
+  const od = addDays(ymd(), 1);
+  const sv = S.X.plan.filter(p => (TEST() || !isTestX('plan', p.f)) && (p.f.Datum || '') >= od && (p.f.Korisnik || '').toLowerCase() === user.toLowerCase() && !['izbačen', 'prebačen'].includes(p.f.Status));
+  if (!sv.length) { toast('Od sutra nema ničega u planu.'); return; }
+  const dani = [...new Set(sv.map(p => p.f.Datum))].sort();
+  if (!await askSure(`Izbaciti plan za ${nameOf(user)} od sutra?`, `<p>${sv.length} kupaca u ${dani.length} dana (${esc(dani.map(dLabel).join(', '))}). Današnji dan ostaje. Stavke se označavaju kao izbačene, ne brišu se.</p>`, 'Izbaci')) return;
+  sv.forEach(p => xSet('plan', p, { Status: 'izbačen', Izmenio: me() }));
+  toast(`Izbačeno iz plana: ${sv.length}.`); render();
 }
 // valuta: tabela rokoviplacanja (kupac/jedinica pre kategorije), inače rok iz kartice kupca
 function rokOf(it) {
@@ -2552,7 +2564,7 @@ function vNedelja() {
   const D = danasData(), pool = D ? D.rows.map(r => r.it).concat(D.ob) : [];
   const col = s => { const P = planOfDay(s, user), hol = isHoliday(s), ab = absentOn(s, user); return `<div class="wcol ${s === ymd() ? 'today' : ''}" data-day="${s}"><div class="wh">${DOW[new Date(s + 'T12:00:00').getDay()]} ${new Date(s + 'T12:00:00').toLocaleDateString('sr-Latn-RS', { day: 'numeric', month: 'numeric' })}${hol ? ' · praznik' : ''}${ab ? ' · odsutan' : ''}<span class="s"> · ${P.length}</span></div>${P.map((p, i) => { const done = p.f.Status === 'obiđen' || visitedOn(p.f.Title, s, user); return `<div class="wit ${done ? 'done' : ''}" draggable="true" data-pid="${p.id}"><b>${i + 1}.</b> ${esc(p.f.KupacNaziv || p.f.Title)}${p.f.Napomena ? `<div class="s">📝 ${esc(p.f.Napomena)}</div>` : ''}<button class="wx" data-a="pmenu" data-v="${p.id}">⋯</button></div>`; }).join('')}<div class="wdrop">prevuci kupca ovde</div></div>`; };
   return bar('Plan po nedeljama') + `<main class="main wide">
-    <div class="wtop"><button class="btn" data-a="wprev">‹</button><b>${new Date(ws + 'T12:00:00').toLocaleDateString('sr-RS')} – ${new Date(addDays(ws, 5) + 'T12:00:00').toLocaleDateString('sr-RS')}</b><button class="btn" data-a="wnext">›</button><button class="btn" data-a="wtoday">Ova nedelja</button>${isAdmin() ? '<button class="btn pri" data-a="ponuvoz">📥 Plan iz jezgra</button>' : ''}
+    <div class="wtop"><button class="btn" data-a="wprev">‹</button><b>${new Date(ws + 'T12:00:00').toLocaleDateString('sr-RS')} – ${new Date(addDays(ws, 5) + 'T12:00:00').toLocaleDateString('sr-RS')}</b><button class="btn" data-a="wnext">›</button><button class="btn" data-a="wtoday">Ova nedelja</button>${isAdmin() ? '<button class="btn" data-a="planod">✕ Isprazni od sutra</button><button class="btn pri" data-a="ponuvoz">📥 Plan iz jezgra</button>' : ''}
       ${komUsers().length > 1 ? `<select data-i="planuser">${komUsers().map(u => `<option value="${u}" ${u === user ? 'selected' : ''}>${esc(nameOf(u))}</option>`).join('')}</select>` : `<span class="s">Komercijalista: ${esc(nameOf(user))}</span>`}</div>
     <div class="wgrid">
       <div class="wside"><div class="fsel srch"><span class="ic">🔍</span><input type="search" data-i="dq" placeholder="Pretraži kupce" value="${esc(S.dq)}"></div>${MAINF.map(fBtn).join('')}
