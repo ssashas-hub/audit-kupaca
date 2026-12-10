@@ -758,7 +758,7 @@ function vVise() {
     <div class="s" style="margin:12px 2px">Uloga: ${esc(ROLE_N[role()] || role())}</div>
     ${!DEMO && realRole() === 'admin' ? testPanel() : ''}
     <button class="btn" style="width:100%;margin-top:10px" data-a="logout">Odjava</button>
-    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 07.12.2026 · 5</p>
+    <p class="s" style="text-align:center;margin-top:18px">Audit kupaca · verzija 10.12.2026 · 1</p>
   </main>` + tabs('vise');
 }
 function testPanel() {
@@ -1247,6 +1247,7 @@ document.addEventListener('click', async e => {
     case 'nzmail': { const w = window.open('', '_blank'); if (w) { w.document.write(reportHtml(S.nzDay || ymd(), S.planUser || komUsers()[0])); w.document.close(); } break; }
     case 'adminsave': adminSave(); break;
     case 'admt': S.admT = v; render(); break;
+    case 'pkd': case 'pkgx': case 'pknet': case 'pkin': case 'pkadd': case 'pkz': case 'pkzx': case 'pkzs': case 'pkne': case 'pkkom': case 'pkvrati': case 'pksend': await pkAct(a, v); break;
     case 'potf': S.potF = v; render(); break;
     case 'jr': S.jr = v; rerender(); break;
     case 'juceok': await closeYesterday(); break;
@@ -1308,6 +1309,7 @@ document.addEventListener('input', e => {
   if (k === 'planuser') { S.planUser = e.target.value; render(); return; }
   if (k.startsWith('kdt_')) { const x = S.kd[k.slice(4)]; if (x) x.t = e.target.value; return; }
   if (k === 'dq') { S.dq = e.target.value; S.showAll = false; const l = document.getElementById('dlist'); if (l) l.innerHTML = danasList(); else { render(); const i = document.querySelector('[data-i=dq]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } return; }
+  if (k === 'pkq') { S.pkQ = e.target.value; const l = document.getElementById('pkqres'); if (l) l.innerHTML = pkQList(); return; }
   if (k === 'potq') { S.potQ = e.target.value; const l = document.getElementById('potlist'); if (l) l.innerHTML = potList(); return; }
   if (k === 'tq') { S.tq = e.target.value; const l = document.getElementById('tlist'); if (l) { if (norm(S.tq)) l.innerHTML = tqList(); else render(); } if (!norm(S.tq)) { const i = document.querySelector('[data-i=tq]'); if (i) i.focus(); } return; }
   if (k === 'q') { S.q = e.target.value; const l = document.getElementById('list'); if (l) l.innerHTML = kupciList().html; return; }
@@ -1317,6 +1319,8 @@ document.addEventListener('input', e => {
   if (S.d) { S.d[k] = e.target.value; saveDraft(); }
 });
 document.addEventListener('change', async e => {
+  if (e.target.dataset.i === 'pkg' && e.target.value) { const N = pkNacrt(), D = N.dani[S.pkD || 0]; if (!D.gradovi.includes(e.target.value)) D.gradovi.push(e.target.value); pkSave(); render(); return; }
+  if (e.target.dataset.i === 'pkod' && e.target.value) { const N = pkNacrt(); N.od = e.target.value; S.pkN = N; pkNacrt(); pkSave(); render(); return; }
   if (e.target.dataset.i === 'pott') { S.potT = e.target.value; render(); return; }
   if (e.target.dataset.i === 'potfile' && e.target.files.length) { const f = e.target.files[0]; e.target.value = ''; await potUpload(f); return; }
   if (e.target.dataset.i === 'nphoto' && e.target.files.length && S.nk) {
@@ -1846,11 +1850,11 @@ function krajPlanHtml() {
   const U = unvisitedPlan(ymd()); if (!U.length) return '';
   const R = getSet('razlozi');
   return `<h2>Neobiđeni iz plana · ${U.length}</h2><p class="s">Za svakog izaberi razlog i šta dalje.</p>` + U.map(p => {
-    const k = S.kd[p.id] || (S.kd[p.id] = { a: 'del', d: nextWorkday(ymd()) });  // podrazumevano izbaci (vlasnik 07.12.: ne prebacivati automatski)
+    const k = S.kd[p.id] || (S.kd[p.id] = { a: 'next', d: nextWorkday(ymd()) });
     return `<div class="card kd"><div class="t">${esc(p.f.KupacNaziv || p.f.Title)}</div>
       <div class="chipsel">${R.map(r => `<button class="${k.r === r ? 'on' : ''}" data-a="kdr" data-k="${p.id}" data-v="${esc(r)}">${esc(r)}</button>`).join('')}</div>
       ${k.r === 'ostalo' ? `<input class="dinp" data-i="kdt_${p.id}" placeholder="Upiši razlog" value="${esc(k.t || '')}">` : ''}
-      <div class="seg" style="margin-top:8px"><button class="${k.a === 'del' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="del">izbaci iz plana</button><button class="${k.a === 'next' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="next">${dLabel(nextWorkday(ymd()))}</button><button class="${k.a === 'date' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="date">${k.a === 'date' && k.d ? dLabel(k.d) : '📅 drugi dan'}</button></div></div>`;
+      <div class="seg" style="margin-top:8px"><button class="${k.a === 'next' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="next">${dLabel(nextWorkday(ymd()))}</button><button class="${k.a === 'date' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="date">${k.a === 'date' && k.d ? dLabel(k.d) : '📅 drugi dan'}</button><button class="${k.a === 'del' ? 'on' : ''}" data-a="kda" data-k="${p.id}" data-v="del">izbaci</button></div></div>`;
   }).join('');
 }
 function krajPlanCheck() {
@@ -2723,8 +2727,9 @@ function vAdmin() {
   const mods = getSet('moduli'), users = ['*', ...Object.keys(ROLES)], sab = getSet('sabloni');
   const ta = (k, v, rows = 5) => `<textarea class="dinp" rows="${rows}" data-set="${k}">${esc(v)}</textarea>`;
   const counts = {}; S.X.konk.forEach(k => String(k.f.Konkurenti || '').split(',').map(x => x.trim()).filter(x => x.startsWith('ostali:')).forEach(x => counts[x.slice(7).trim()] = (counts[x.slice(7).trim()] || 0) + 1));
-  const atab = `<div class="seg">${[['set', 'Podešavanja'], ['pot', 'Potencijalni kupci' + (S.POT ? ' · ' + S.POT.r.length : '')]].map(([k, n]) => `<button class="${(S.admT || 'set') === k ? 'on' : ''}" data-a="admt" data-v="${k}">${n}</button>`).join('')}</div>`;
+  const atab = `<div class="seg">${[['set', 'Podešavanja'], ['plk', 'Plan za komercijalistu'], ['pot', 'Potencijalni kupci' + (S.POT ? ' · ' + S.POT.r.length : '')]].map(([k, n]) => `<button class="${(S.admT || 'set') === k ? 'on' : ''}" data-a="admt" data-v="${k}">${n}</button>`).join('')}</div>`;
   if (S.admT === 'pot') return bar('Admin') + `<main class="main wide">${atab}${vPot()}</main>` + tabs('admin');
+  if (S.admT === 'plk') { if (!S.log || !S.log.length) fetchLog().then(() => { if (S.admT === 'plk') render(); }).catch(() => {}); return bar('Admin') + `<main class="main wide">${atab}${vPlanKom()}</main>` + tabs('admin'); }
   return bar('Admin') + `<main class="main wide">${atab}
     <h2>Moduli po korisniku</h2><p class="s">Kvačica = ekran je uključen. „Svi” važi za one koji nemaju svoje podešavanje.</p>
     <div class="card" style="overflow:auto"><table class="tbl"><tr><th>Korisnik</th>${MODS.map(([, n]) => `<th>${n}</th>`).join('')}</tr>${users.map(u => `<tr><td>${u === '*' ? '<b>Svi</b>' : esc(nameOf(u)) + `<div class="s">${esc(ROLES[u] || '')}</div>`}</td>${MODS.map(([m]) => { const on = u === '*' ? !!(mods['*'] || {})[m] : modOn(m, u); return `<td><input type="checkbox" data-mod="${esc(u)}|${m}" ${on ? 'checked' : ''}></td>`; }).join('')}</tr>`).join('')}</table></div>
@@ -2770,6 +2775,161 @@ function potIndex() {
   });
   return S.potIdx;
 }
+/* ---------- plan za komercijalistu: kupac po kupac (admin) – vlasnik 10.12.2026 ----------
+   Predlog kupaca: Sinhronizacija/plan_terena.json iz jezgra (padaju, prestali, zdravi). Odluke i komentari po kupcu
+   pamte se u podešavanju 'planKom' (kupac sa „ne ide” se više ne predlaže), nacrt nedelje u 'planNacrt'.
+   „Pošalji plan” piše Sinhronizacija/plan_nedelje.json (zadaci i kartica ponude) i upisuje kupce u listu Plan. */
+const PK_VRSTA = { pada: ['pada', 'warn'], prestao: ['prestao', 'warn'], zdrav: ['radi dobro', 'ok'], rucno: ['dodat ručno', ''] };
+const pkKom = () => getSet('planKom') || {};
+function pkNacrt() {
+  let n = S.pkN || getSet('planNacrt');
+  if (!n || !n.od) { const t = new Date(ymd() + 'T12:00:00'), dd = (8 - t.getDay()) % 7 || 7; n = { od: addDays(ymd(), dd), dani: [] }; }
+  for (let i = 0; i < 5; i++) { const d = addDays(n.od, i); if (!n.dani[i] || n.dani[i].datum !== d) n.dani[i] = { datum: d, gradovi: (n.dani[i] && n.dani[i].gradovi) || [], kupci: (n.dani[i] && n.dani[i].datum === d && n.dani[i].kupci) || [] }; }
+  n.dani.length = 5; S.pkN = n; return n;
+}
+function pkSave() { clearTimeout(S.pkT); S.pkT = setTimeout(() => { putSet('planNacrt', S.pkN); flush().catch(() => {}); }, 1200); }
+const pkDanTxt = d => { const x = new Date(d + 'T12:00:00'); const w = DOW[x.getDay()]; return w.charAt(0).toUpperCase() + w.slice(1) + ' ' + x.getDate() + '.' + (x.getMonth() + 1) + '.'; };
+async function pkLoad(force) {
+  if (DEMO || (S.PT && !force) || S.ptBusy) return;
+  S.ptBusy = true; render();
+  try {
+    await resolveList();
+    const r = await fetch('https://graph.microsoft.com/v1.0/sites/' + S.site + '/drive/root:/Sinhronizacija/plan_terena.json:/content', { headers: { Authorization: 'Bearer ' + await token() } });
+    S.PT = r.ok ? await r.json() : { nema: true };
+  } catch (e) { S.PT = { greska: String(e.message || e) }; }
+  S.ptBusy = false; S.ptIdx = null; render();
+}
+function pkIdx() {
+  if (S.ptIdx) return S.ptIdx;
+  const m = {};
+  Object.values((S.PT && S.PT.po_regionu) || {}).forEach(L => L.forEach(k => { m[k.partner] = { ...k }; }));
+  ((S.PT && S.PT.zdravi) || []).forEach(z => { if (!m[z.partner]) m[z.partner] = { ...z, vrsta: 'zdrav' }; });
+  return (S.ptIdx = m);
+}
+function pkPoseta(p) {
+  const s = String(p); let v = '';
+  (S.log || []).forEach(l => { if (l.t === 'POČETAK POSETE' && (String(l.s) === s || String(l.s).startsWith(s + '/')) && l.v > v) v = l.v; });
+  return v;
+}
+const pkN0 = x => Math.round(num(x)).toLocaleString('sr-RS');
+const pkDM = d => d ? d.slice(8, 10) + '.' + d.slice(5, 7) + '.' : '';
+const pkLow = a => String(a || '').toLowerCase();
+// moji predlozi zadataka za kupca (vlasnik ih bira, menja ili dopisuje svoje)
+function pkPredlozi(k) {
+  const o = [], v = k.vratiti || [], nov = k.predlog_novog || [], kup = k.kupovao || [];
+  if (num(k.dospelo) >= 10000) o.push(`Naplata: ${pkN0(k.dospelo)} dospelo${k.kasni_dana ? ', kasni ' + k.kasni_dana + ' dana' : ''} – dogovoriti datum uplate.`);
+  if (k.vrsta === 'prestao') {
+    o.push(`Saznati zašto je prestao (ništa od ${pkDM(k.poslednja_kupovina)}) i kod koga sada uzima ${kup.slice(0, 2).map(pkLow).join(' i ')}, po kojoj ceni.`);
+    if (v.length) o.push(`Ponuditi povratak: ${v.slice(0, 3).map(pkLow).join(', ')}; cilj: prva porudžbina.`);
+    o.push('Proveriti da li objekat radi; ako je zatvoren, na kraju posete izabrati „Zatvoren”.');
+  } else if (k.vrsta === 'pada') {
+    o.push(`Pitati zašto uzima manje nego lane (${(String(k.razlog || '').match(/\(([^)]+)\)/) || ['', ''])[1]}).`);
+    if (v.length) o.push(`Vratiti artikle koje je prestao da uzima: ${v.slice(0, 3).map(pkLow).join(', ')}.`);
+  }
+  if (nov.length) o.push(`Ponuditi nove artikle: ${nov.slice(0, 3).map(pkLow).join(', ')}; cilj: bar jedan nov artikal u sledećoj porudžbini.`);
+  const it = itemBySifra(k.partner), b = it && bsKupac(it);
+  if (b && !(b.atr || []).some(a => num(a) >= 501 && num(a) <= 530)) o.push('Uraditi audit – kupcu nedostaje segment (tip objekta).');
+  o.push('Zapisati šta drži od drugih dobavljača i po kojoj ceni.');
+  o.push('Predstaviti artikle sa letka i akcije.');
+  return o;
+}
+function pkKartica(k) {
+  const A = S.SY.artikli && S.SY.artikli.art; if (!A) return [];
+  const byN = {}; Object.entries(A).forEach(([s, a]) => { byN[norm(a.n)] = s; });
+  const out = [], add = (nm, izvor) => { const s = byN[norm(nm)]; if (!s || out.some(x => x.sifra === Number(s)) || out.length >= 6) return; const pr = priceFor(k.partner, 0, s, 'OA'); out.push({ sifra: Number(s), artikal: A[s].n, grupa: A[s].kat || '', vp_cena: pr ? Math.round(pr.base || pr.cena || 0) : 0, izvor }); };
+  (k.vratiti || []).forEach(n => add(n, 'prestao da uzima')); (k.predlog_novog || []).forEach(n => add(n, 'slični kupci uzimaju'));
+  return out;
+}
+function pkGradOf(it) { const b = bsKupac(it); return terenOf(it) !== 'Bez terena' ? terenOf(it) : ''; }
+function vPlanKom() {
+  if (!S.PT) { pkLoad(); return '<div class="empty">Učitavam predlog kupaca iz jezgra…</div>'; }
+  if (S.PT.nema || S.PT.greska) return `<div class="card">Predlog kupaca iz jezgra nije stigao (Sinhronizacija/plan_terena.json)${S.PT.greska ? ': ' + esc(S.PT.greska) : ''}.</div>`;
+  const N = pkNacrt(), di = S.pkD || 0, D = N.dani[di], KOM = pkKom(), I = pkIdx(), user = komUsers()[0];
+  const uPlanu = new Set(); N.dani.forEach((d, i) => d.kupci.forEach(x => uPlanu.add(String(x.p) + '|' + i)));
+  const top = `<div class="card"><div class="t">Plan za ${esc(user ? nameOf(user) : 'komercijalistu')} · nedelja od <input type="date" class="dinp" style="display:inline-block;width:auto;margin:0" data-i="pkod" value="${N.od}"></div>
+    <div class="s">Predlog iz jezgra od ${fmtDate(S.PT.datum)} · ${esc((S.PT.pravila || []).slice(0, 2).join(' '))}</div></div>
+    <div class="seg">${N.dani.map((d, i) => `<button class="${i === di ? 'on' : ''}" data-a="pkd" data-v="${i}">${pkDanTxt(d.datum)}${d.kupci.length ? ' · ' + d.kupci.length : ''}</button>`).join('')}</div>`;
+  const gr = `<div class="card"><div class="s">Gradovi za ${pkDanTxt(D.datum)}</div><div class="pong">${D.gradovi.map(g => `<button class="on" data-a="pkgx" data-v="${esc(g)}">${esc(g)} ✕</button>`).join('')}
+    <select class="dinp" style="display:inline-block;width:auto;margin:4px 0" data-i="pkg"><option value="">＋ grad</option>${TER.filter(g => !D.gradovi.includes(g)).map(g => `<option>${esc(g)}</option>`).join('')}</select></div></div>`;
+  if (!D.gradovi.length) return top + gr + '<div class="empty">Izaberi gradove za ovaj dan, pa se pojavljuju predloženi kupci.</div>';
+  const inDay = new Set(D.kupci.map(x => String(x.p)));
+  const ruc = D.kupci.filter(x => !I[x.p]).map(x => ({ partner: Number(x.p), naziv: x.naziv || (itemBySifra(x.p) || { f: {} }).f.field_1, mesto: x.mesto || '', grad: '', vrsta: 'rucno' }));
+  const cand = Object.values(I).filter(k => D.gradovi.includes(k.grad)).concat(ruc);
+  const ord = k => (inDay.has(String(k.partner)) ? 0 : 1) * 1e12 + ({ pada: 1, prestao: 2, zdrav: 3, rucno: 0 }[k.vrsta] || 3) * 1e10 - num(k.dospelo) - num(k.promet_90) / 1000;
+  cand.sort((a, b) => ord(a) - ord(b));
+  const ne = cand.filter(k => KOM[k.partner] && KOM[k.partner].ne && !inDay.has(String(k.partner))), da = cand.filter(k => !(KOM[k.partner] && KOM[k.partner].ne) || inDay.has(String(k.partner)));
+  const card = k => {
+    const p = String(k.partner), x = D.kupci.find(y => String(y.p) === p), km = KOM[p], it = itemBySifra(p), vr = PK_VRSTA[k.vrsta] || PK_VRSTA.zdrav;
+    const drugi = N.dani.map((d, i) => i !== di && d.kupci.some(y => String(y.p) === p) ? pkDanTxt(d.datum) : '').filter(Boolean);
+    const pos = pkPoseta(p), hub = it && isHub(it);
+    const info = [k.razlog ? esc(k.razlog) : k.promet_90 ? 'promet 90 dana: ' + pkN0(k.promet_90) : '', num(k.dospelo) ? `<span class="${num(k.dospelo) >= 10000 ? 'late' : ''}">dospelo ${pkN0(k.dospelo)}${k.kasni_dana ? ' (' + k.kasni_dana + ' d)' : ''}</span>` : '', k.poslednja_kupovina ? 'kupio ' + fmtDate(k.poslednja_kupovina) : '', pos ? 'posećen ' + fmtDate(pos) : 'nije posećen'].filter(Boolean).join(' · ');
+    return `<div class="card ponart" ${x ? 'style="border-left:4px solid var(--brand)"' : ''}>
+      <div class="ponh"><div class="grow"><div class="t">${esc(k.naziv || p)} <span class="badge ${vr[1]}">${vr[0]}</span>${hub ? ' <span class="badge">ima jedinice</span>' : ''}</div><div class="s">${esc(k.mesto || '')} · šifra ${p}</div></div></div>
+      <div class="s">${info}</div>
+      ${(k.kupovao || []).length ? `<div class="s">Kupovao: ${esc(k.kupovao.slice(0, 4).map(pkLow).join(', '))}</div>` : ''}
+      ${km && km.k ? `<div class="pondir">Tvoj komentar: ${esc(km.k)}${km.t ? ' · ' + fmtDate(km.t) : ''}</div>` : ''}
+      ${drugi.length ? `<div class="s">Već u planu: ${esc(drugi.join(', '))}</div>` : ''}
+      ${x ? `<div class="ponzad">${(x.z || []).map((t, j) => `<div>• ${esc(t)} <button style="border:0;background:none;color:#999;cursor:pointer;padding:0 4px" data-a="pkzx" data-v="${p}|${j}">✕</button></div>`).join('') || '<div class="s">Još nema zadataka – izaberi ispod ili dopiši svoj.</div>'}</div>
+        <div class="pong">${pkPredlozi(k).filter(t => !(x.z || []).includes(t)).map(t => `<button data-a="pkz" data-v="${p}|${esc(t)}">＋ ${esc(t)}</button>`).join('')}<button data-a="pkzs" data-v="${p}">✎ Svoj zadatak</button></div>` : ''}
+      <div class="pong">${x ? `<button class="on ok" data-a="pkin" data-v="${p}">✓ U planu (ukloni)</button>` : `<button data-a="pkin" data-v="${p}">＋ U plan</button>`}<button data-a="pkne" data-v="${p}">✕ Ne ide</button><button data-a="pkkom" data-v="${p}">✎ Komentar</button></div>
+    </div>`;
+  };
+  const neHtml = ne.length ? `<button class="sec" data-a="pknet">${S.pkNe ? '▾' : '▸'} Ne predlaže se · ${ne.length}</button>${S.pkNe ? ne.map(k => `<div class="row"><div class="grow"><div class="t">${esc(k.naziv)}</div><div class="s">${esc(KOM[k.partner].k || '')}</div></div><button class="btn" data-a="pkvrati" data-v="${k.partner}">Vrati</button></div>`).join('') : ''}` : '';
+  const ukupno = N.dani.reduce((a, d) => a + d.kupci.length, 0);
+  return top + gr + `<div class="sech"><span>${pkDanTxt(D.datum)}: u planu ${D.kupci.length} · predloženo ${da.length}</span></div>
+    <input class="search" type="search" placeholder="Dodaj drugog kupca: naziv ili šifra…" value="${esc(S.pkQ || '')}" data-i="pkq"><div id="pkqres">${pkQList()}</div>
+    ${da.map(card).join('')}${neHtml}
+    <button class="btn pri" style="width:100%;margin-top:12px" data-a="pksend" ${ukupno ? '' : 'disabled'}>Pošalji plan u aplikaciju (${ukupno} kupaca)</button>`;
+}
+function pkQList() {
+  const q = norm(S.pkQ); if (!q || q.length < 2) return '';
+  const L = S.items.filter(it => !isHub(it) && norm((it.f.field_1 || '') + ' ' + it.f.Title + ' ' + (it.f.field_4 || '')).includes(q)).slice(0, 8);
+  return L.map(it => `<div class="row" data-a="pkadd" data-v="${esc(it.f.Title)}"><div class="grow"><div class="t">${esc(it.f.field_1 || '')}</div><div class="s">${esc(it.f.field_4 || '')} · ${esc(it.f.Title)}</div></div><b>＋</b></div>`).join('') || '<div class="empty">Nema takvog kupca.</div>';
+}
+async function pkAct(a, v) {
+  const N = pkNacrt(), D = N.dani[S.pkD || 0], KOM = pkKom(), I = pkIdx();
+  const [p, ...rest] = String(v || '').split('|'), x = D.kupci.find(y => String(y.p) === p);
+  if (a === 'pkd') { S.pkD = Number(v); S.pkQ = ''; render(); return; }
+  if (a === 'pkgx') { D.gradovi = D.gradovi.filter(g => g !== v); pkSave(); render(); return; }
+  if (a === 'pknet') { S.pkNe = !S.pkNe; render(); return; }
+  if (a === 'pkin') {
+    if (x) D.kupci = D.kupci.filter(y => y !== x);
+    else { let t = p; const it = itemBySifra(p); if (it && isHub(it)) { const J = pjOf(it); const c = await askChoice('Koja jedinica?', J.map(j => [j.f.Title, j.f.field_1 || j.f.Title, j.f.field_3 || ''])); if (!c) return; t = c; } const k = I[p]; D.kupci.push({ p, t, naziv: (k && k.naziv) || (it && it.f.field_1) || '', mesto: (k && k.mesto) || (it && it.f.field_4) || '', z: [] }); }
+    pkSave(); render(); return;
+  }
+  if (a === 'pkadd') { if (!D.kupci.some(y => String(y.p) === String(Number(v) || v))) { const it = itemBySifra(v); const pp = it && it.f.Centrala ? it.f.Centrala : v; D.kupci.push({ p: String(pp), t: v, naziv: it ? it.f.field_1 : v, mesto: it ? it.f.field_4 : '', z: [] }); } S.pkQ = ''; pkSave(); render(); return; }
+  if (a === 'pkz' && x) { const t = rest.join('|'); if (!x.z.includes(t)) x.z.push(t); pkSave(); render(); return; }
+  if (a === 'pkzx' && x) { x.z.splice(Number(rest[0]), 1); pkSave(); render(); return; }
+  if (a === 'pkzs' && x) { const t = String(await askText('Zadatak za komercijalistu', 'npr. pitati za novogodišnje paketiće', '') || '').trim(); if (t) { x.z.push(t); pkSave(); } render(); return; }
+  if (a === 'pkne') { const r = String(await askText('Zašto ne ide u plan?', 'npr. uzima kod drugog, sezonski, zatvoren, vodi ga neko drugi', (KOM[p] && KOM[p].k) || '') || '').trim(); if (!r) return; KOM[p] = { ne: true, k: r, ko: me(), t: new Date().toISOString() }; putSet('planKom', KOM); D.kupci = D.kupci.filter(y => String(y.p) !== p); pkSave(); flush().catch(() => {}); render(); return; }
+  if (a === 'pkkom') { const r = await askText('Komentar uz kupca (pamti se)', 'razlog, šta znaš o kupcu…', (KOM[p] && KOM[p].k) || ''); if (r === null || r === undefined) return; KOM[p] = { ...(KOM[p] || {}), k: String(r).trim(), ko: me(), t: new Date().toISOString() }; if (!KOM[p].k && !KOM[p].ne) delete KOM[p]; putSet('planKom', KOM); flush().catch(() => {}); render(); return; }
+  if (a === 'pkvrati') { if (KOM[p]) { delete KOM[p].ne; putSet('planKom', KOM); flush().catch(() => {}); } render(); return; }
+  if (a === 'pksend') return pkPosalji();
+}
+async function pkPosalji() {
+  const N = pkNacrt(), I = pkIdx(), user = komUsers()[0]; if (!user) { toast('Nema komercijaliste u ulogama.'); return; }
+  const dani = N.dani.filter(d => d.kupci.length && d.datum >= ymd());
+  const bez = dani.reduce((a, d) => a + d.kupci.filter(x => !(x.z || []).length).length, 0);
+  if (!await askSure(`Poslati plan za ${nameOf(user)}?`, `<p>${dani.length} dana: ${esc(dani.map(d => pkDanTxt(d.datum) + ' (' + d.kupci.length + ')').join(', '))}.</p>${bez ? `<p class="late">${bez} kupaca nema nijedan zadatak.</p>` : ''}<p class="s">Kupci se upisuju u plan, a zadaci i kartica ponude idu u njegovu aplikaciju. Kupci koji su već u planu tog dana se preskaču.</p>`, 'Pošalji')) return;
+  const nd = dani.map(d => ({ dan: pkDanTxt(d.datum), datum: d.datum, gradovi: d.gradovi, kupci: d.kupci.map(x => { const k = I[x.p] || { partner: Number(x.p), naziv: x.naziv, mesto: x.mesto }; return { partner: Number(x.p), naziv: k.naziv || x.naziv, mesto: k.mesto || x.mesto, adresa: k.adresa || '', grad: k.grad || '', vrsta: k.vrsta || 'rucno', razlog: k.razlog || '', poslednja_kupovina: k.poslednja_kupovina || '', dug: k.dug || 0, dospelo: k.dospelo || 0, kasni_dana: k.kasni_dana || 0, kupovao: k.kupovao || [], vratiti: k.vratiti || [], predlog_novog: k.predlog_novog || [], zadatak: x.z || [], kartica: pkKartica(k) }; }) }));
+  // zadrži dane iz ranijeg plana koji nisu u ovoj nedelji (npr. sutrašnji dan)
+  const old = (S.SY.plan_nedelje && S.SY.plan_nedelje.dani) || [], datumi = new Set(nd.map(d => d.datum));
+  const fajl = { datum: ymd(), izvor: 'admin – plan kupac po kupac', po_danu: Math.max(...nd.map(d => d.kupci.length)), dani: old.filter(d => d.datum >= ymd() && !datumi.has(d.datum)).concat(nd).sort((a, b) => a.datum.localeCompare(b.datum)) };
+  try {
+    await resolveList();
+    const r = await fetch('https://graph.microsoft.com/v1.0/sites/' + S.site + '/drive/root:/Sinhronizacija/plan_nedelje.json:/content', { method: 'PUT', headers: { Authorization: 'Bearer ' + await token(), 'Content-Type': 'application/json' }, body: JSON.stringify(fajl) });
+    if (!r.ok) throw new Error('SharePoint ' + r.status);
+    S.SY.plan_nedelje = fajl;
+  } catch (e) { toast('Slanje plana nije uspelo: ' + (e.message || e)); return; }
+  let add = 0;
+  dani.forEach(d => {
+    const its = d.kupci.map(x => itemBySifra(x.t || x.p)).filter(it => it && !isHub(it));
+    add += addToPlan(its, d.datum, user).added;
+  });
+  flush().catch(() => {});
+  toast(`Plan poslat. Dodato u plan: ${add}.`); render();
+}
+
 function vPot() {
   if (!S.POT) { potLoad(); return '<div class="empty">Učitavam spisak…</div>'; }
   const up = `<label class="btn" style="display:inline-block;margin-top:8px">⇪ Učitaj nov spisak (.json)<input type="file" accept=".json,application/json" data-i="potfile" style="display:none"></label>`;
