@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="sr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Probni ekran – prodavačica</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#E4E8E4;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#17211D}
+button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+main{max-width:430px;min-height:100vh;margin:0 auto;background:#F3F5F2;padding:20px 16px 88px;display:flex;flex-direction:column;gap:18px}
+.mut{color:#5B6B64}
+.tamna{background:#13241E;color:#fff;border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;border:0;text-align:left}
+.oznaka{font-size:13px;font-weight:600;letter-spacing:.04em;color:#A9D8C4}
+.belo{height:58px;border:0;border-radius:14px;background:#fff;color:#13241E;font-size:18px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}
+.okvir{height:48px;border:1px solid #6F8A80;border-radius:14px;background:transparent;color:#fff;font-size:16px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:10px}
+.kartica{background:#fff;border:1px solid #E1E6E2;border-radius:18px}
+.nazad{height:44px;padding:0 14px 0 8px;border:0;background:transparent;color:#0F6B4F;font-size:16px;font-weight:600;display:flex;align-items:center;gap:4px;align-self:flex-start}
+h1{margin:0;font-size:26px;line-height:1.2}
+h2{margin:0;font-size:24px;line-height:1.25}
+.ploce{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ploca{min-height:128px;text-align:left;padding:16px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;color:#17211D}
+.znak{width:44px;height:44px;border-radius:12px;background:#E8F1EC;color:#0F6B4F;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700}
+.tabovi{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tab{min-height:56px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.red{display:flex;gap:14px;padding:12px 0;border-top:1px solid #EEF1EE}
+.krug{flex:none;width:28px;height:28px;border-radius:50%;border:2px solid #7F8F88;background:#fff;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:15px}
+textarea{width:100%;border:0;border-radius:12px;padding:12px 14px;font:inherit;font-size:16px;color:#17211D}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 32px);background:#13241E;color:#fff;border-radius:12px;padding:14px 18px;font-size:15px;text-align:center;display:none}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<script>
+var LISTE = {
+  d: { ime: 'Dnevna', naslov: 'Otvaranje radnje', rok: 'Rok: danas do 08:00', kraj: ['ZA SADA JE SVE URAĐENO', 'Sledeće: zatvaranje radnje u 19:30'], stavke: [
+    ['Kasa i terminal su uključeni', 'opis'], ['Depozit je prebrojan', 'odmah'], ['Ulaz, izlog i pod su čisti', 'slika'],
+    ['Slika izloga posle sređivanja', 'dokaz'], ['Rinfuz je dopunjen', 'opis'], ['Sve cene su istaknute', 'opis']] },
+  n: { ime: 'Nedeljna', naslov: 'Nedeljna provera', rok: 'Rok: subota', kraj: ['NEDELJNA LISTA JE ZAVRŠENA', 'Sledeća počinje u ponedeljak'], stavke: [
+    ['Rokovi trajanja su provereni', 'opis'], ['Deklaracije na rinfuzu su proverene', 'opis'], ['Fasada i reklama su pregledane', 'slika'],
+    ['Frižider je proveren', 'odmah'], ['Slika novog izloga', 'dokaz']] },
+  m: { ime: 'Mesečna', naslov: 'Mesečna provera', rok: 'Rok: kraj meseca', kraj: ['MESEČNA LISTA JE ZAVRŠENA', 'Sledeća počinje prvog u mesecu'], stavke: [
+    ['Nalepnica na PP aparatu', 'dokaz'], ['Potvrda o DDD', 'dokaz'], ['Sanitarne knjižice', 'dokaz'], ['Povrat robe na magacin je urađen', 'opis']] }
+};
+var OSTALO = {
+  prijem: ['Prijem robe', '↓', 'Isporuka stiže danas', 'Kad stigne roba, ovde je spisak onoga što je poslato. Ideš stavku po stavku i potvrdiš ili ispraviš količinu. Razliku magacin vidi odmah.'],
+  cene: ['Cene na polici', '%', '12 artikala za zamenu', 'Kad se promeni cena, ovde je spisak artikala čije cene treba zameniti na polici. Kad zameniš, potvrdiš.'],
+  artikal: ['Provera artikla', '?', 'Stanje ovde, u radnjama i magacinu', 'Skeniraš ili ukucaš artikal i vidiš cenu i koliko ga ima ovde, u drugim radnjama i u magacinu.'],
+  rokovi: ['Prijava rokova', '!', 'Roba kojoj ističe rok', 'Ovde se prijavljuje roba kojoj ističe rok. Kako tačno – tek dogovaramo.'],
+  popis: ['Popis', '#', 'Sledeći popis nije zakazan', 'Kad je popis, ovde se broji artikal po artikal, sa bar-kodom gde postoji.']
+};
+var KRATKO = { odmah: 'prijava odmah', slika: 'slika i komentar', opis: 'opis problema' };
+var DUGO = { odmah: 'Ako nije u redu: odmah se prijavljuje šefu maloprodaje.', slika: 'Ako nije u redu: slika i komentar.', opis: 'Ako nije u redu: opis problema.' };
+var KAMERA = 'Probni ekran: kamera se ne otvara, slika je samo označena';
+var S = { ekran: 'pocetna', ostalo: '', tab: 'd', st: { d: [1,1,0,0,0,0], n: [1,0,0,0,0], m: [1,0,0,0] }, nota: { m0: { kad: '3. decembra', tekst: '', slika: true } }, prijava: false, slikano: false, komentar: '' };
+
+function e(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function sat() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
+var tm;
+function poruka(t) { var el = document.getElementById('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(tm); tm = setTimeout(function () { el.style.display = 'none'; }, 3200); }
+function gotovo(k) { return S.st[k].filter(function (v) { return v !== 0; }).length; }
+function ocisti() { S.prijava = false; S.slikano = false; S.komentar = ''; }
+function postavi(i, v, n) { S.st[S.tab][i] = v; if (n) S.nota[S.tab + i] = n; ocisti(); crtaj(); }
+function idi(ekran, ost) { S.ekran = ekran; if (ost) S.ostalo = ost; ocisti(); crtaj(); window.scrollTo(0, 0); }
+
+var NAZAD = '<button class="nazad" onclick="idi(\'pocetna\')">‹ Početna</button>';
+
+function pocetna() {
+  var iDn = S.st.d.indexOf(0), ceka = 0;
+  ['d', 'n', 'm'].forEach(function (k) { ceka += LISTE[k].stavke.length - gotovo(k); });
+  var h = '<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:14px;font-weight:600;color:#3F4F48">BIO 05 · Kragujevac</span>'
+    + '<span style="width:40px;height:40px;border-radius:50%;background:#DCE7E1;color:#0F6B4F;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700">MJ</span></div>'
+    + '<div><h1 style="font-size:28px">Dobro jutro, Marija</h1><div class="mut" style="margin-top:6px">Utorak, 15. decembar</div></div>';
+  if (iDn >= 0) h += '<button class="tamna" onclick="S.tab=\'d\';idi(\'cl\')"><span class="oznaka">SADA NA REDU</span><span style="font-size:22px;font-weight:700">Otvaranje radnje</span>'
+    + '<span style="color:#D5E0DA">' + gotovo('d') + ' od 6 urađeno · rok danas do 08:00</span><span class="belo" style="height:52px;font-size:17px">Nastavi</span></button>';
+  h += '<div class="ploce">' + ploca('cl', 'Ček-liste', '✓', ceka === 0 ? 'Sve urađeno' : ceka + ' stavki čeka', iDn >= 0);
+  ['prijem', 'cene', 'artikal', 'rokovi', 'popis'].forEach(function (k) { h += ploca(k, OSTALO[k][0], OSTALO[k][1], OSTALO[k][2], false); });
+  h += '</div><button class="kartica" style="height:52px;font-size:16px;font-weight:600;color:#17211D" onclick="poruka(\'Ovde se otvara prijava problema šefu maloprodaje\')">Prijavi problem u radnji</button>'
+    + '<div class="mut" style="font-size:13px;text-align:center">Obaveštenja, narudžbine i rezultat radnje su na računaru.</div>';
+  return h;
+}
+function ploca(k, ime, znak, stanje, hitno) {
+  return '<button class="kartica ploca" onclick="idi(' + (k === 'cl' ? '\'cl\'' : '\'ostalo\',\'' + k + '\'') + ')"><span class="znak">' + znak + '</span>'
+    + '<span><span style="display:block;font-size:17px;font-weight:700">' + ime + '</span><span style="display:block;font-size:13px;margin-top:3px;color:' + (hitno ? '#9A3412;font-weight:600' : '#5B6B64') + '">' + e(stanje) + '</span></span></button>';
+}
+function ostalo() {
+  var o = OSTALO[S.ostalo];
+  return NAZAD + '<h1>' + o[0] + '</h1><div class="kartica" style="padding:20px"><div class="oznaka" style="color:#0F6B4F">ŠTA ĆE OVDE BITI</div>'
+    + '<p style="font-size:17px;line-height:1.5">' + o[3] + '</p><div class="mut" style="font-size:14px">Ovaj deo tek dogovaramo – na probnom ekranu radi samo ček-lista.</div></div>';
+}
+function cekliste() {
+  var L = LISTE[S.tab], st = S.st[S.tab], i = st.indexOf(0), kor = i >= 0 ? L.stavke[i] : null;
+  var h = NAZAD + '<h1>Ček-liste</h1><div class="tabovi">';
+  ['d', 'n', 'm'].forEach(function (k) {
+    var a = k === S.tab;
+    h += '<button class="tab" onclick="S.tab=\'' + k + '\';ocisti();crtaj()" style="border:1px solid ' + (a ? '#13241E' : '#C3CEC8') + ';background:' + (a ? '#13241E' : '#fff') + ';color:' + (a ? '#fff' : '#17211D') + '">'
+      + '<span style="font-size:16px;font-weight:600">' + LISTE[k].ime + '</span><span style="font-size:13px;color:' + (a ? '#A9D8C4' : '#5B6B64') + '">' + gotovo(k) + ' od ' + LISTE[k].stavke.length + '</span></button>';
+  });
+  h += '</div>';
+  var oz = kor ? L.naslov + ' · korak ' + (i + 1) + ' od ' + L.stavke.length : '';
+  if (!kor) h += '<div style="background:#E2EDE7;border:1px solid #C5DACF;border-radius:18px;padding:20px"><div class="oznaka" style="color:#0B5A42">✓ ' + L.kraj[0] + '</div><h2 style="font-size:22px;margin-top:10px">' + L.kraj[1] + '</h2></div>';
+  else if (S.prijava) {
+    var sl = kor[1] === 'slika', fs = sl && !S.slikano, fk = S.komentar.trim() === '', fali = fs || fk;
+    h += '<div class="tamna"><span class="oznaka" style="color:#FDBA74">NIJE U REDU · ' + oz + '</span><h2>' + kor[0] + '</h2>'
+      + '<div style="color:#D5E0DA">' + (sl ? 'Slikajte i napišite šta nije u redu.' : 'Napišite šta nije u redu.') + '</div>'
+      + (sl ? (S.slikano ? '<div class="okvir" style="color:#A9D8C4;border-color:#3E5A4F">✓ Slika je dodata</div>' : '<button class="okvir" onclick="S.slikano=true;crtaj();poruka(KAMERA)">Slikaj</button>') : '')
+      + '<label for="kom" style="font-size:14px;font-weight:600;color:#D5E0DA">Komentar</label><textarea id="kom" rows="3" placeholder="Napišite šta nije u redu" oninput="S.komentar=this.value;osveziDugme()">' + e(S.komentar) + '</textarea>'
+      + '<button id="posalji" class="belo" onclick="posalji()" style="background:' + (fali ? '#2B3F37' : '#fff') + ';color:' + (fali ? '#B9C9C1' : '#13241E') + '">Pošalji šefu maloprodaje</button>'
+      + '<button class="okvir" style="border:0" onclick="ocisti();crtaj()">Odustani</button></div>';
+  } else if (kor[1] === 'dokaz') {
+    h += '<div class="tamna"><span class="oznaka">SADA · ' + oz + '</span><h2>' + kor[0] + '</h2><div style="color:#D5E0DA">Ovde se ništa ne pita – samo se slika.</div>'
+      + '<button class="belo" onclick="postavi(' + i + ',1,{kad:\'u \'+sat(),tekst:\'\',slika:true});poruka(KAMERA)">Slikaj</button></div>';
+  } else {
+    h += '<div class="tamna"><span class="oznaka">SADA · ' + oz + '</span><h2>' + kor[0] + '</h2><div style="color:#D5E0DA">' + DUGO[kor[1]] + '</div>'
+      + '<button class="belo" onclick="postavi(' + i + ',1)">Urađeno</button><button class="okvir" onclick="nije()">Nije u redu</button></div>';
+  }
+  h += '<div class="kartica" style="padding:18px 16px 8px"><div style="display:flex;justify-content:space-between"><b style="font-size:19px">' + L.naslov + '</b><span class="mut">' + gotovo(S.tab) + ' od ' + L.stavke.length + '</span></div>'
+    + '<div style="font-size:14px;font-weight:600;color:#3F4F48;margin-top:4px">' + L.rok + '</div><div class="mut" style="font-size:13px;margin:4px 0 10px">Stavke su primer – pravi sadržaj tek definišemo.</div>';
+  L.stavke.forEach(function (x, j) {
+    var v = st[j], naRedu = j === i, n = S.nota[S.tab + j] || { kad: '', tekst: '', slika: false }, pod, boja = '#5B6B64', deb = 400;
+    if (v === 1) pod = x[1] === 'dokaz' ? 'Slikano ' + n.kad : 'Urađeno';
+    else if (v === 2) { pod = x[1] === 'odmah' ? 'Nije u redu · odmah prijavljeno šefu maloprodaje' : 'Nije u redu · poslato šefu maloprodaje' + (n.slika ? ' uz sliku' : ''); boja = '#9A3412'; deb = 600; }
+    else { var t = x[1] === 'dokaz' ? 'samo slika' : 'ako nije u redu: ' + KRATKO[x[1]]; pod = naRedu ? 'Na redu · ' + t : t.charAt(0).toUpperCase() + t.slice(1); if (naRedu) { boja = '#0F6B4F'; deb = 600; } }
+    var kb = v === 1 ? '#0F6B4F' : v === 2 ? '#C2410C' : naRedu ? '#0F6B4F' : '#7F8F88';
+    h += '<div class="red"><span class="krug" style="border-color:' + kb + ';background:' + (v ? kb : '#fff') + '">' + (v === 1 ? '✓' : v === 2 ? '!' : '') + '</span>'
+      + '<span><span style="display:block;font-size:17px;color:' + (v === 1 ? '#5B6B64' : '#17211D') + ';font-weight:' + (naRedu ? 600 : 400) + '">' + x[0] + '</span>'
+      + '<span style="display:block;font-size:13px;margin-top:3px;color:' + boja + ';font-weight:' + deb + '">' + pod + '</span>'
+      + (v === 2 && n.tekst ? '<span style="display:block;font-size:14px;color:#3F4F48;margin-top:3px">„' + e(n.tekst) + '”</span>' : '') + '</span></div>';
+  });
+  return h + '</div>';
+}
+function trenutna() { var i = S.st[S.tab].indexOf(0); return i >= 0 ? [i, LISTE[S.tab].stavke[i]] : null; }
+function nije() { var t = trenutna(); if (!t) return; if (t[1][1] === 'odmah') { postavi(t[0], 2, { kad: '', tekst: '', slika: false }); poruka('Prijavljeno šefu maloprodaje'); } else { S.prijava = true; crtaj(); } }
+function fali() { var t = trenutna(), sl = t && t[1][1] === 'slika', fs = sl && !S.slikano, fk = S.komentar.trim() === ''; return fs && fk ? 'Potrebni su slika i komentar' : fs ? 'Još fali slika' : fk ? (sl ? 'Još fali komentar' : 'Potreban je komentar') : ''; }
+function osveziDugme() { var b = document.getElementById('posalji'), f = fali(); if (b) { b.style.background = f ? '#2B3F37' : '#fff'; b.style.color = f ? '#B9C9C1' : '#13241E'; } }
+function posalji() { var t = trenutna(), f = fali(); if (!t) return; if (f) { poruka(f); return; } postavi(t[0], 2, { kad: '', tekst: S.komentar.trim(), slika: t[1][1] === 'slika' && S.slikano }); poruka('Poslato šefu maloprodaje'); }
+function crtaj() {
+  var h = S.ekran === 'cl' ? cekliste() : S.ekran === 'ostalo' ? ostalo() : pocetna();
+  document.getElementById('app').innerHTML = h + '<div class="mut" style="font-size:13px;text-align:center">Probni ekran · podaci su izmišljeni</div>';
+}
+crtaj();
+</script>
+</body>
+</html>
